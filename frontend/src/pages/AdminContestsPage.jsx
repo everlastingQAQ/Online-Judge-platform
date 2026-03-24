@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+
+import { EmptyState } from "../components/ui/EmptyState";
+import { PageHeader } from "../components/ui/PageHeader";
+import { deleteAdminContest, fetchAdminContests } from "../services/contests";
+import { formatContestStatus, formatDateTime } from "../utils/format";
+
+export function AdminContestsPage() {
+  const [contests, setContests] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadContests() {
+      try {
+        const data = await fetchAdminContests();
+        if (!cancelled) {
+          setContests(data);
+          setError("");
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadContests();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Admin"
+        title="比赛管理"
+        description="比赛元数据、起止时间和题目编排由本地 OJ 管理，DOMjudge 不承担比赛前台业务。"
+        actions={
+          <Link className="primary-button" to="/admin/contests/new">
+            新建比赛
+          </Link>
+        }
+      />
+
+      {isLoading ? (
+        <div className="panel p-8 text-sm text-[color:var(--theme-text)]">比赛管理数据加载中...</div>
+      ) : error ? (
+        <EmptyState title="比赛管理列表加载失败" description={error} />
+      ) : contests.length === 0 ? (
+        <EmptyState title="还没有比赛" description="先创建第一场比赛。" action={<Link className="primary-button" to="/admin/contests/new">创建比赛</Link>} />
+      ) : (
+        <div className="panel p-4">
+          {message ? <div className="mb-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">{message}</div> : null}
+          <div className="mb-3 grid grid-cols-[1.2fr_0.8fr_0.9fr_0.8fr_0.9fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">
+            <span>比赛</span>
+            <span>状态</span>
+            <span>题目数</span>
+            <span>开始时间</span>
+            <span className="text-right">操作</span>
+          </div>
+
+          <div className="grid gap-3">
+            {contests.map((contest) => (
+              <div
+                key={contest.id}
+                className="grid grid-cols-[1.2fr_0.8fr_0.9fr_0.8fr_0.9fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4"
+              >
+                <div>
+                  <div className="text-sm font-semibold text-[color:var(--theme-title)]">{contest.title}</div>
+                  <div className="mt-1 text-xs text-[color:var(--theme-muted)]">/{contest.slug}</div>
+                </div>
+                <div className="text-sm text-[color:var(--theme-text)]">{formatContestStatus(contest.start_time, contest.end_time)}</div>
+                <div className="text-sm text-[color:var(--theme-text)]">{contest.problem_count}</div>
+                <div className="text-sm text-[color:var(--theme-text)]">{formatDateTime(contest.start_time)}</div>
+                <div className="flex justify-end gap-3">
+                  <Link className="ghost-button" to={`/admin/contests/${contest.id}`}>
+                    编辑
+                  </Link>
+                  <button
+                    className="ghost-button border-rose-400/30 text-rose-700 hover:bg-rose-500/10 dark:text-rose-200"
+                    onClick={async () => {
+                      const confirmed = window.confirm(`确认删除比赛「${contest.title}」吗？`);
+                      if (!confirmed) {
+                        return;
+                      }
+                      try {
+                        await deleteAdminContest(contest.id);
+                        setContests((current) => current.filter((item) => item.id !== contest.id));
+                        setMessage(`比赛 #${contest.id} 已删除。`);
+                      } catch (submitError) {
+                        setError(submitError.message);
+                      }
+                    }}
+                    type="button"
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

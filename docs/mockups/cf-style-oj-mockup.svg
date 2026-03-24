@@ -1,0 +1,78 @@
+<svg width="1440" height="1120" viewBox="0 0 1440 1120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1440" height="1120" fill="#eef3f8"/>
+  <rect x="0" y="0" width="1440" height="64" fill="#202833"/>
+  <text x="64" y="41" fill="#f8fafc" font-family="Arial, sans-serif" font-size="28" font-weight="700">OJ Demo</text>
+  <text x="980" y="40" fill="#d7dee8" font-family="Arial, sans-serif" font-size="18">Problems</text>
+  <text x="1080" y="40" fill="#d7dee8" font-family="Arial, sans-serif" font-size="18">Contests</text>
+  <text x="1180" y="40" fill="#d7dee8" font-family="Arial, sans-serif" font-size="18">Submissions</text>
+  <text x="1300" y="40" fill="#d7dee8" font-family="Arial, sans-serif" font-size="18">Profile</text>
+
+  <rect x="72" y="92" width="1296" height="84" rx="10" fill="#ffffff" stroke="#d8e1eb"/>
+  <text x="100" y="128" fill="#1f2937" font-family="Arial, sans-serif" font-size="34" font-weight="700">Problems</text>
+  <text x="100" y="156" fill="#5f6d7e" font-family="Arial, sans-serif" font-size="18">Codeforces-style compact tables, dense information, minimal card usage.</text>
+
+  <rect x="72" y="204" width="1296" height="72" rx="10" fill="#ffffff" stroke="#d8e1eb"/>
+  <rect x="96" y="224" width="340" height="32" rx="6" fill="#f8fafc" stroke="#d8e1eb"/>
+  <text x="112" y="245" fill="#6b7280" font-family="Arial, sans-serif" font-size="16">Search by title / slug</text>
+  <rect x="460" y="224" width="160" height="32" rx="6" fill="#f8fafc" stroke="#d8e1eb"/>
+  <text x="478" y="245" fill="#374151" font-family="Arial, sans-serif" font-size="16">Difficulty</text>
+  <rect x="640" y="224" width="160" height="32" rx="6" fill="#f8fafc" stroke="#d8e1eb"/>
+  <text x="688" y="245" fill="#374151" font-family="Arial, sans-serif" font-size="16">Tags</text>
+  <rect x="820" y="224" width="160" height="32" rx="6" fill="#f8fafc" stroke="#d8e1eb"/>
+  <text x="864" y="245" fill="#374151" font-family="Arial, sans-serif" font-size="16">Status</text>
+  <rect x="1248" y="224" width="96" height="32" rx="6" fill="#2f80ed"/>
+  <text x="1275" y="245" fill="#ffffff" font-family="Arial, sans-serif" font-size="16" font-weight="700">Reset</text>
+
+  <rect x="72" y="304" width="1296" height="328" rx="10" fill="#ffffff" stroke="#d8e1eb"/>
+  <rect x="72" y="304" width="1296" height="44" rx="10" fill="#f8fafc"/>
+  <text x="94" y="332" fill="#64748b" font-family="Arial, sans-serif" font-size="13" font-weight="700">#</text>
+  <text x="170" y="332" fill="#64748b" font-family="Arial, sans-serif" font-size="13" font-weight="700">TITLE</text>
+  <text x="650" y="332" fill="#64748b" font-family="Arial, sans-serif" font-size="13" font-weight="700">TAGS</text>
+  <text x="920" y="332" fill="#64748b" font-family="Arial, sans-serif" font-size="13" font-weight="700">DIFFICULTY</text>
+  <text x="1060" y="332" fill="#64748b" font-family="Arial, sans-serif" font-size="13" font-weight="700">STATUS</text>
+  <text x="1180" y="332" fill="#64748b" font-family="Arial, sans-serif" font-size="13" font-weight="700">LIMITS</text>
+
+  <line x1="72" y1="348" x2="1368" y2="348" stroke="#e5ebf1"/>
+  <line x1="72" y1="420" x2="1368" y2="420" stroke="#eef2f7"/>
+  <line x1="72" y1="492" x2="1368" y2="492" stroke="#eef2f7"/>
+  <line x1="72" y1="564" x2="1368" y2="564" stroke="#eef2f7"/>
+
+  <text x="94" y="388" fill="#111827" font-family="Arial, sans-serif" font-size="24" font-weight="700">A</text>
+  <text x="170" y="380" fill="#111827" font-family="Arial, sans-serif" font-size="22" font-weight="700">A + B Problem</text>
+  <text x="170" y="404" fill="#6b7280" font-family="Arial, sans-serif" font-size="15">/a-plus-b</text>
+  <rect x="650" y="360" width="72" height="28" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="675" y="379" fill="#1d4ed8" font-family="Arial, sans-serif" font-size="14">math</text>
+  <rect x="920" y="360" width="84" height="28" rx="14" fill="#ecfdf5" stroke="#bbf7d0"/>
+  <text x="949" y="379" fill="#15803d" font-family="Arial, sans-serif" font-size="14">easy</text>
+  <text x="1060" y="380" fill="#15803d" font-family="Arial, sans-serif" font-size="16" font-weight="700">Solved</text>
+  <text x="1180" y="380" fill="#374151" font-family="Arial, sans-serif" font-size="15">1000 ms / 128 MB</text>
+
+  <text x="94" y="460" fill="#111827" font-family="Arial, sans-serif" font-size="24" font-weight="700">B</text>
+  <text x="170" y="452" fill="#111827" font-family="Arial, sans-serif" font-size="22" font-weight="700">Maximum of Three</text>
+  <text x="170" y="476" fill="#6b7280" font-family="Arial, sans-serif" font-size="15">/maximum-of-three</text>
+  <rect x="650" y="432" width="120" height="28" rx="14" fill="#faf5ff" stroke="#e9d5ff"/>
+  <text x="676" y="451" fill="#7e22ce" font-family="Arial, sans-serif" font-size="14">implementation</text>
+  <rect x="920" y="432" width="104" height="28" rx="14" fill="#fff7ed" stroke="#fed7aa"/>
+  <text x="952" y="451" fill="#c2410c" font-family="Arial, sans-serif" font-size="14">medium</text>
+  <text x="1060" y="452" fill="#6b7280" font-family="Arial, sans-serif" font-size="16" font-weight="700">Unsolved</text>
+  <text x="1180" y="452" fill="#374151" font-family="Arial, sans-serif" font-size="15">1000 ms / 128 MB</text>
+
+  <text x="94" y="532" fill="#111827" font-family="Arial, sans-serif" font-size="24" font-weight="700">C</text>
+  <text x="170" y="524" fill="#111827" font-family="Arial, sans-serif" font-size="22" font-weight="700">Shortest Path</text>
+  <text x="170" y="548" fill="#6b7280" font-family="Arial, sans-serif" font-size="15">/shortest-path</text>
+  <rect x="650" y="504" width="64" height="28" rx="14" fill="#eff6ff" stroke="#bfdbfe"/>
+  <text x="670" y="523" fill="#1d4ed8" font-family="Arial, sans-serif" font-size="14">graph</text>
+  <rect x="920" y="504" width="84" height="28" rx="14" fill="#fee2e2" stroke="#fecaca"/>
+  <text x="951" y="523" fill="#b91c1c" font-family="Arial, sans-serif" font-size="14">hard</text>
+  <text x="1060" y="524" fill="#6b7280" font-family="Arial, sans-serif" font-size="16" font-weight="700">Unsolved</text>
+  <text x="1180" y="524" fill="#374151" font-family="Arial, sans-serif" font-size="15">2000 ms / 256 MB</text>
+
+  <rect x="72" y="656" width="1296" height="72" rx="10" fill="#ffffff" stroke="#d8e1eb"/>
+  <text x="96" y="698" fill="#6b7280" font-family="Arial, sans-serif" font-size="16">Page 1 / 8</text>
+  <rect x="1180" y="676" width="80" height="32" rx="6" fill="#f8fafc" stroke="#d8e1eb"/>
+  <text x="1205" y="697" fill="#374151" font-family="Arial, sans-serif" font-size="16">Prev</text>
+  <rect x="1276" y="676" width="68" height="32" rx="6" fill="#f8fafc" stroke="#d8e1eb"/>
+  <text x="1299" y="697" fill="#374151" font-family="Arial, sans-serif" font-size="16">Next</text>
+
+  <text x="72" y="784" fill="#57718b" font-family="Arial, sans-serif" font-size="14">Visual direction: compact table layout, light borders, minimal cards, dense information, Codeforces-inspired hierarchy.</text>
+</svg>
