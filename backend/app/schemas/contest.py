@@ -67,6 +67,36 @@ class ContestParticipantRead(BaseModel):
     registered_at: datetime
 
 
+class ContestAnnouncementBase(BaseModel):
+    """Shared contest announcement fields."""
+
+    title: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1)
+    is_published: bool = False
+
+
+class ContestAnnouncementCreate(ContestAnnouncementBase):
+    """Admin payload for creating one contest announcement."""
+
+    pass
+
+
+class ContestAnnouncementUpdate(ContestAnnouncementBase):
+    """Admin payload for updating one contest announcement."""
+
+    pass
+
+
+class ContestAnnouncementRead(ContestAnnouncementBase):
+    """Contest announcement payload."""
+
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class ContestScoreboardSnapshotListItem(BaseModel):
     """Historical contest scoreboard snapshot metadata."""
 
@@ -81,6 +111,7 @@ class ContestRead(ContestListItem):
 
     problems: list[ProblemListItem] = Field(default_factory=list)
     participants: list[ContestParticipantRead] = Field(default_factory=list)
+    announcements: list[ContestAnnouncementRead] = Field(default_factory=list)
     is_registered: bool = False
     is_frozen: bool = False
     is_scoreboard_released: bool = False
@@ -98,6 +129,7 @@ class AdminContestDetail(ContestListItem):
 
     problems: list[ContestProblemRead] = Field(default_factory=list)
     participants: list[ContestParticipantRead] = Field(default_factory=list)
+    announcements: list[ContestAnnouncementRead] = Field(default_factory=list)
     scoreboard_snapshots: list[ContestScoreboardSnapshotListItem] = Field(default_factory=list)
 
 

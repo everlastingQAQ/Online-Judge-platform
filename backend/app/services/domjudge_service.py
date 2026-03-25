@@ -229,10 +229,26 @@ def _mark_submission_failed(db, submission_id: int, message: str) -> None:
 
 def _map_language_to_domjudge(language: ProgrammingLanguage) -> str:
     """Translate local language enum to DOMjudge language ID."""
+    if language == ProgrammingLanguage.C11:
+        return settings.domjudge_language_c11
     if language == ProgrammingLanguage.CPP20:
         return settings.domjudge_language_cpp20
+    if language == ProgrammingLanguage.CSHARP:
+        return settings.domjudge_language_csharp
+    if language == ProgrammingLanguage.GO:
+        return settings.domjudge_language_go
+    if language == ProgrammingLanguage.JAVA17:
+        return settings.domjudge_language_java17
+    if language == ProgrammingLanguage.JAVASCRIPT:
+        return settings.domjudge_language_javascript
+    if language == ProgrammingLanguage.KOTLIN:
+        return settings.domjudge_language_kotlin
+    if language == ProgrammingLanguage.PHP:
+        return settings.domjudge_language_php
     if language == ProgrammingLanguage.PYTHON311:
         return settings.domjudge_language_python311
+    if language == ProgrammingLanguage.RUST:
+        return settings.domjudge_language_rust
     raise ValueError(f"Unsupported language mapping: {language}")
 
 
@@ -240,14 +256,34 @@ def _entry_point_for_language(language: ProgrammingLanguage) -> str | None:
     """Provide entry point only for languages that require it."""
     if language == ProgrammingLanguage.PYTHON311:
         return "main.py"
+    if language == ProgrammingLanguage.JAVA17:
+        return "Main"
+    if language == ProgrammingLanguage.KOTLIN:
+        return "MainKt"
     return None
 
 
 def _submission_filename(language_id: str) -> str:
     """Choose the filename inside the zip archive from language."""
     lowered = language_id.lower()
+    if "php" in lowered:
+        return "main.php"
+    if "js" in lowered or "javascript" in lowered or "node" in lowered:
+        return "main.js"
+    if "java" in lowered:
+        return "Main.java"
+    if "kotlin" in lowered or lowered == "kt":
+        return "Main.kt"
     if "py" in lowered or "python" in lowered:
         return "main.py"
+    if "rust" in lowered or lowered == "rs":
+        return "main.rs"
+    if "go" in lowered:
+        return "main.go"
+    if "sharp" in lowered or "c#" in lowered or lowered == "cs":
+        return "Program.cs"
+    if lowered in {"c", "c11"} or lowered.startswith("c-"):
+        return "main.c"
     return "main.cpp"
 
 

@@ -62,7 +62,7 @@ export function ContestsPage() {
             >
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <div className="text-xs uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">{contest.slug}</div>
+                  <div className="text-xs uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">Contest #{contest.id}</div>
                   <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">{contest.title}</h2>
                 </div>
                 <div className="rounded-full border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-3 py-1 text-xs text-[color:var(--theme-text)]">

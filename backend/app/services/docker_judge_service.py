@@ -8,6 +8,7 @@ import shlex
 import shutil
 import statistics
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +23,9 @@ from app.db.session import SessionLocal
 from app.models.judge_result import JudgeResult
 from app.models.submission import Submission
 from app.models.test_case import TestCase
+
+_IMAGE_CACHE_LOCK = threading.Lock()
+_AVAILABLE_IMAGES: set[str] = set()
 
 
 @dataclass
@@ -133,7 +137,11 @@ def judge_submission_with_docker(submission_id: int) -> JudgeExecutionOutcome:
                 time_limit_ms=submission.problem.time_limit_ms,
                 memory_limit_mb=submission.problem.memory_limit_mb or settings.judge_memory_limit_mb_default,
             )
-            testcase_status = _determine_testcase_status(run_result, test_case.expected_output)
+            testcase_status = _determine_testcase_status(
+                run_result,
+                test_case.expected_output,
+                submission.problem.time_limit_ms,
+            )
             print(
                 f"[judge] submission #{submission_id} testcase #{index}: returncode={run_result.returncode} timed_out={run_result.timed_out} status={testcase_status.value}",
                 flush=True,
@@ -179,14 +187,72 @@ def _prepare_submission_files(workspace_path: Path, language: ProgrammingLanguag
     """Write the submission source code to the workspace."""
     workspace_path.mkdir(parents=True, exist_ok=True)
     workspace_path.chmod(0o777)
-    filename = "main.py" if language == ProgrammingLanguage.PYTHON311 else "main.cpp"
+    filename_map = {
+        ProgrammingLanguage.C11: "main.c",
+        ProgrammingLanguage.CPP20: "main.cpp",
+        ProgrammingLanguage.CSHARP: "Program.cs",
+        ProgrammingLanguage.GO: "main.go",
+        ProgrammingLanguage.JAVA17: "Main.java",
+        ProgrammingLanguage.JAVASCRIPT: "main.js",
+        ProgrammingLanguage.KOTLIN: "Main.kt",
+        ProgrammingLanguage.PHP: "main.php",
+        ProgrammingLanguage.PYTHON311: "main.py",
+        ProgrammingLanguage.RUST: "main.rs",
+    }
+    filename = filename_map[language]
     source_path = workspace_path / filename
     source_path.write_text(source_code, encoding="utf-8")
     source_path.chmod(0o666)
+    if language == ProgrammingLanguage.CSHARP:
+        project_path = workspace_path / "OjApp.csproj"
+        project_path.write_text(
+            """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>
+""",
+            encoding="utf-8",
+        )
+        project_path.chmod(0o666)
 
 
 def _compile_submission(workspace_path: Path, language: ProgrammingLanguage) -> CommandResult | None:
     """Compile or syntax-check the submission. Return a failure result when compile fails."""
+    if language == ProgrammingLanguage.C11:
+        result = _run_container_command(
+            image=settings.judge_docker_c_image,
+            workspace_path=workspace_path,
+            command=["gcc", "-std=c11", "-O2", "-pipe", "main.c", "-o", "main"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=settings.judge_memory_limit_mb_default,
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.CSHARP:
+        result = _run_container_command(
+            image=settings.judge_docker_csharp_image,
+            workspace_path=workspace_path,
+            command=["dotnet", "build", "OjApp.csproj", "-c", "Release", "-o", "out", "--nologo"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=settings.judge_memory_limit_mb_default,
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.GO:
+        result = _run_container_command(
+            image=settings.judge_docker_go_image,
+            workspace_path=workspace_path,
+            command=["go", "build", "-o", "main", "main.go"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=settings.judge_memory_limit_mb_default,
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
     if language == ProgrammingLanguage.PYTHON311:
         result = _run_container_command(
             image=settings.judge_docker_python_image,
@@ -201,7 +267,57 @@ def _compile_submission(workspace_path: Path, language: ProgrammingLanguage) -> 
         result = _run_container_command(
             image=settings.judge_docker_cpp_image,
             workspace_path=workspace_path,
-            command=["sh", "-lc", "g++ -std=c++20 -O2 -pipe main.cpp -o main"],
+            command=["g++", "-std=c++20", "-O2", "-pipe", "main.cpp", "-o", "main"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=settings.judge_memory_limit_mb_default,
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.JAVA17:
+        result = _run_container_command(
+            image=settings.judge_docker_java_image,
+            workspace_path=workspace_path,
+            command=["javac", "-encoding", "UTF-8", "Main.java"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=max(settings.judge_memory_limit_mb_default, settings.judge_java_memory_floor_mb),
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.JAVASCRIPT:
+        result = _run_container_command(
+            image=settings.judge_docker_javascript_image,
+            workspace_path=workspace_path,
+            command=["node", "--check", "main.js"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=settings.judge_memory_limit_mb_default,
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.KOTLIN:
+        result = _run_container_command(
+            image=settings.judge_docker_kotlin_image,
+            workspace_path=workspace_path,
+            command=["kotlinc", "Main.kt", "-include-runtime", "-d", "main.jar"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=max(settings.judge_memory_limit_mb_default, settings.judge_java_memory_floor_mb),
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.PHP:
+        result = _run_container_command(
+            image=settings.judge_docker_php_image,
+            workspace_path=workspace_path,
+            command=["php", "-l", "main.php"],
+            timeout_seconds=settings.judge_compile_timeout_seconds,
+            memory_limit_mb=settings.judge_memory_limit_mb_default,
+        )
+        return None if result.returncode == 0 and not result.timed_out else result
+
+    if language == ProgrammingLanguage.RUST:
+        result = _run_container_command(
+            image=settings.judge_docker_rust_image,
+            workspace_path=workspace_path,
+            command=["rustc", "-O", "main.rs", "-o", "main"],
             timeout_seconds=settings.judge_compile_timeout_seconds,
             memory_limit_mb=settings.judge_memory_limit_mb_default,
         )
@@ -254,38 +370,66 @@ def _run_test_case_once(
     memory_limit_mb: int,
 ) -> CommandResult:
     """Run one testcase inside Docker with stdin/stdout files."""
-    input_path = workspace_path / "input.txt"
-    stdout_path = workspace_path / "stdout.txt"
-    stderr_path = workspace_path / "stderr.txt"
-    input_path.write_text(test_case.input_data, encoding="utf-8")
-    stdout_path.write_text("", encoding="utf-8")
-    stderr_path.write_text("", encoding="utf-8")
-    input_path.chmod(0o666)
-    stdout_path.chmod(0o666)
-    stderr_path.chmod(0o666)
-
     if language == ProgrammingLanguage.PYTHON311:
         image = settings.judge_docker_python_image
-        shell_command = "python main.py < input.txt > stdout.txt 2> stderr.txt"
+        command = ["python", "main.py"]
+    elif language == ProgrammingLanguage.JAVA17:
+        image = settings.judge_docker_java_image
+        command = shlex.split(_java_runtime_command(memory_limit_mb=memory_limit_mb, entry="-cp . Main"))
+    elif language == ProgrammingLanguage.C11:
+        image = settings.judge_docker_c_image
+        command = ["./main"]
+    elif language == ProgrammingLanguage.CSHARP:
+        image = settings.judge_docker_csharp_image
+        command = ["dotnet", "out/OjApp.dll"]
+    elif language == ProgrammingLanguage.GO:
+        image = settings.judge_docker_go_image
+        command = ["./main"]
+    elif language == ProgrammingLanguage.JAVASCRIPT:
+        image = settings.judge_docker_javascript_image
+        command = ["node", "main.js"]
+    elif language == ProgrammingLanguage.KOTLIN:
+        image = settings.judge_docker_kotlin_image
+        command = shlex.split(_java_runtime_command(memory_limit_mb=memory_limit_mb, entry="-jar main.jar"))
+    elif language == ProgrammingLanguage.PHP:
+        image = settings.judge_docker_php_image
+        command = ["php", "main.php"]
+    elif language == ProgrammingLanguage.RUST:
+        image = settings.judge_docker_rust_image
+        command = ["./main"]
     else:
         image = settings.judge_docker_cpp_image
-        shell_command = "./main < input.txt > stdout.txt 2> stderr.txt"
+        command = ["./main"]
 
     timeout_seconds = max(1, math.ceil(time_limit_ms / 1000)) + settings.judge_run_extra_timeout_seconds
     result = _run_container_command(
         image=image,
         workspace_path=workspace_path,
-        command=["sh", "-lc", shell_command],
+        command=command,
         timeout_seconds=timeout_seconds,
-        memory_limit_mb=memory_limit_mb,
+        memory_limit_mb=_effective_memory_limit_mb(language=language, memory_limit_mb=memory_limit_mb),
+        stdin_text=test_case.input_data,
     )
-    result.stdout = stdout_path.read_text(encoding="utf-8") if stdout_path.exists() else ""
-    redirected_stderr = stderr_path.read_text(encoding="utf-8") if stderr_path.exists() else ""
-    if redirected_stderr and result.stderr:
-        result.stderr = f"{result.stderr}\n{redirected_stderr}".strip()
-    else:
-        result.stderr = redirected_stderr or result.stderr
     return result
+
+
+def _effective_memory_limit_mb(language: ProgrammingLanguage, memory_limit_mb: int) -> int:
+    """Reserve enough memory headroom for managed runtimes like the JVM."""
+    if language in {ProgrammingLanguage.JAVA17, ProgrammingLanguage.KOTLIN, ProgrammingLanguage.CSHARP}:
+        return max(memory_limit_mb, settings.judge_java_memory_floor_mb)
+    return memory_limit_mb
+
+
+def _java_runtime_command(*, memory_limit_mb: int, entry: str) -> str:
+    """Build a JVM command line with conservative startup settings for OJ runs."""
+    effective_limit_mb = max(memory_limit_mb, settings.judge_java_memory_floor_mb)
+    heap_limit_mb = max(128, effective_limit_mb - settings.judge_java_heap_reserve_mb)
+    return (
+        "java "
+        f"-Xms32m -Xmx{heap_limit_mb}m "
+        "-XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Dfile.encoding=UTF-8 "
+        f"{entry}"
+    )
 
 
 def _average_command_results(
@@ -323,6 +467,7 @@ def _run_container_command(
     command: list[str],
     timeout_seconds: int,
     memory_limit_mb: int,
+    stdin_text: str | None = None,
 ) -> CommandResult:
     """Execute one command inside an isolated Docker container."""
     docker_binary = _resolve_docker_binary()
@@ -339,12 +484,24 @@ def _run_container_command(
             timed_out=False,
         )
 
+    image_error = _ensure_image_available(docker_binary=docker_binary, image=image)
+    if image_error is not None:
+        return CommandResult(
+            returncode=125,
+            stdout="",
+            stderr=image_error,
+            elapsed_ms=None,
+            memory_kb=None,
+            timed_out=False,
+        )
+
     wrapped_command = _wrap_command_for_metrics(command)
 
     docker_command = [
         docker_binary,
         "run",
         "--rm",
+        "-i",
         "--network",
         "none",
         "--user",
@@ -380,7 +537,7 @@ def _run_container_command(
         "/workspace",
         image,
         "sh",
-        "-lc",
+        "-c",
         wrapped_command,
     ]
     seccomp_profile_path = settings.judge_seccomp_profile_path.strip()
@@ -392,6 +549,7 @@ def _run_container_command(
         completed = subprocess.run(
             docker_command,
             capture_output=True,
+            input=stdin_text,
             text=True,
             timeout=timeout_seconds,
             check=False,
@@ -416,6 +574,45 @@ def _run_container_command(
             memory_kb=None,
             timed_out=True,
         )
+
+
+def _ensure_image_available(*, docker_binary: str, image: str) -> str | None:
+    """Make the language image available before timed compile/run steps begin."""
+    with _IMAGE_CACHE_LOCK:
+        if image in _AVAILABLE_IMAGES:
+            return None
+
+    inspect_result = subprocess.run(
+        [docker_binary, "image", "inspect", image],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if inspect_result.returncode == 0:
+        with _IMAGE_CACHE_LOCK:
+            _AVAILABLE_IMAGES.add(image)
+        return None
+
+    try:
+        pull_result = subprocess.run(
+            [docker_binary, "pull", image],
+            capture_output=True,
+            text=True,
+            timeout=settings.judge_image_pull_timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return f"Image pull timed out for {image}."
+
+    if pull_result.returncode != 0:
+        stderr = (pull_result.stderr or "").strip()
+        stdout = (pull_result.stdout or "").strip()
+        detail = stderr or stdout or f"Unable to pull image {image}."
+        return detail
+
+    with _IMAGE_CACHE_LOCK:
+        _AVAILABLE_IMAGES.add(image)
+    return None
 
 
 def _wrap_command_for_metrics(command: list[str]) -> str:
@@ -461,9 +658,15 @@ def _strip_metric_markers(stderr: str) -> str:
     return cleaned.strip()
 
 
-def _determine_testcase_status(result: CommandResult, expected_output: str) -> JudgeStatus:
+def _determine_testcase_status(
+    result: CommandResult,
+    expected_output: str,
+    time_limit_ms: int,
+) -> JudgeStatus:
     """Map one testcase execution result to a local verdict."""
     if result.timed_out:
+        return JudgeStatus.TLE
+    if result.elapsed_ms is not None and result.elapsed_ms > time_limit_ms:
         return JudgeStatus.TLE
     if _is_infrastructure_failure(result):
         return JudgeStatus.RE

@@ -12,7 +12,11 @@ from app.models.user import User
 from app.schemas.contest import (
     AdminContestDetail,
     AdminContestListItem,
+    ContestAnnouncementCreate,
+    ContestAnnouncementRead,
+    ContestAnnouncementUpdate,
     ContestCreate,
+    ContestLeaderboardResponse,
     ContestParticipantRead,
     ContestProblemRead,
     ContestScoreboardSnapshotListItem,
@@ -21,15 +25,21 @@ from app.schemas.contest import (
 from app.schemas.problem import ProblemListItem
 from app.services.contest_service import (
     create_contest,
+    create_contest_announcement,
+    delete_contest_announcement,
     get_contest_by_id,
+    get_contest_announcement_by_id,
+    get_contest_leaderboard,
     get_contest_by_slug,
     get_contest_scoreboard_snapshot_by_id,
+    list_contest_announcements,
     list_contest_participants,
     list_contest_scoreboard_snapshots,
     list_admin_contests,
     release_contest_scoreboard,
     relock_contest_scoreboard,
     update_contest,
+    update_contest_announcement,
 )
 
 router = APIRouter(prefix="/admin/contests", tags=["admin-contests"])
@@ -78,6 +88,10 @@ def _serialize_admin_contest(contest) -> AdminContestDetail:
                 registered_at=participant.created_at,
             )
             for participant in list_contest_participants(contest)
+        ],
+        announcements=[
+            ContestAnnouncementRead.model_validate(item)
+            for item in list_contest_announcements(contest, include_unpublished=True)
         ],
         scoreboard_snapshots=[
             ContestScoreboardSnapshotListItem(
@@ -150,6 +164,89 @@ def read_admin_contest(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
 
     return _serialize_admin_contest(contest)
+
+
+@router.get("/{contest_id}/leaderboard", response_model=ContestLeaderboardResponse)
+def read_admin_contest_leaderboard(
+    contest_id: int,
+    _: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> ContestLeaderboardResponse:
+    """Return one contest leaderboard for admin preview."""
+    contest = get_contest_by_id(db, contest_id)
+    if contest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
+
+    return get_contest_leaderboard(db, contest)
+
+
+@router.post("/{contest_id}/announcements", response_model=ContestAnnouncementRead, status_code=status.HTTP_201_CREATED)
+def create_admin_contest_announcement(
+    contest_id: int,
+    payload: ContestAnnouncementCreate,
+    _: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> ContestAnnouncementRead:
+    """Create one contest announcement."""
+    contest = get_contest_by_id(db, contest_id)
+    if contest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
+
+    announcement = create_contest_announcement(
+        db,
+        contest=contest,
+        title=payload.title,
+        content=payload.content,
+        is_published=payload.is_published,
+    )
+    return ContestAnnouncementRead.model_validate(announcement)
+
+
+@router.put("/{contest_id}/announcements/{announcement_id}", response_model=ContestAnnouncementRead)
+def update_admin_contest_announcement(
+    contest_id: int,
+    announcement_id: int,
+    payload: ContestAnnouncementUpdate,
+    _: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> ContestAnnouncementRead:
+    """Update one contest announcement."""
+    contest = get_contest_by_id(db, contest_id)
+    if contest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
+
+    announcement = get_contest_announcement_by_id(db, contest.id, announcement_id)
+    if announcement is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found")
+
+    updated = update_contest_announcement(
+        db,
+        announcement,
+        title=payload.title,
+        content=payload.content,
+        is_published=payload.is_published,
+    )
+    return ContestAnnouncementRead.model_validate(updated)
+
+
+@router.delete("/{contest_id}/announcements/{announcement_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_admin_contest_announcement(
+    contest_id: int,
+    announcement_id: int,
+    _: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete one contest announcement."""
+    contest = get_contest_by_id(db, contest_id)
+    if contest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
+
+    announcement = get_contest_announcement_by_id(db, contest.id, announcement_id)
+    if announcement is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Announcement not found")
+
+    delete_contest_announcement(db, announcement)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/{contest_id}", response_model=AdminContestDetail)

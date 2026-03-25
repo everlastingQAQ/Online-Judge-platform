@@ -2,7 +2,7 @@
 
 import json
 
-from sqlalchemy import Select, false, func, select
+from sqlalchemy import Select, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.enums import DifficultyLevel, JudgeStatus
@@ -26,7 +26,9 @@ def list_problems(
     if query:
         like_pattern = f"%{query.strip()}%"
         statement = statement.where(
-            Problem.title.ilike(like_pattern) | Problem.slug.ilike(like_pattern)
+            Problem.title.ilike(like_pattern)
+            | Problem.slug.ilike(like_pattern)
+            | Problem.domjudge_problem_id.ilike(like_pattern)
         )
     if difficulty is not None:
         statement = statement.where(Problem.difficulty == difficulty)
@@ -83,3 +85,25 @@ def list_solved_problem_ids_for_user(db: Session, user_id: int) -> set[int]:
 def get_problem_by_id(db: Session, problem_id: int) -> Problem | None:
     """Return one problem by primary key."""
     return db.get(Problem, problem_id)
+
+
+def get_problem_by_public_ref(db: Session, problem_ref: str) -> Problem | None:
+    """Return one problem by public identifier, slug, or legacy numeric ID."""
+    normalized = problem_ref.strip()
+    if not normalized:
+        return None
+
+    statement = select(Problem).where(
+        or_(
+            func.lower(Problem.domjudge_problem_id) == normalized.lower(),
+            func.lower(Problem.slug) == normalized.lower(),
+        )
+    )
+    problem = db.scalar(statement)
+    if problem is not None:
+        return problem
+
+    if normalized.isdigit():
+        return db.get(Problem, int(normalized))
+
+    return None

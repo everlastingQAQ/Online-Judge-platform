@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { useActionFeedback } from "../components/ui/ActionFeedbackProvider";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SelectField } from "../components/ui/SelectField";
 import {
   deleteAdminProblem,
   exportAdminProblems,
@@ -10,24 +12,25 @@ import {
   fetchAdminProblems,
   importAdminProblems,
 } from "../services/admin";
-
-function downloadJsonFile(filename, payload) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
+import { rejudgeProblemSubmissions } from "../services/judge";
+import { canWriteProblemPackages, readProblemPackagesFromFileList, writeProblemPackagesToDirectory } from "../utils/problemPackages";
 
 export function AdminProblemsPage() {
+  const { showFeedback } = useActionFeedback();
   const [problems, setProblems] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [importErrors, setImportErrors] = useState([]);
   const [message, setMessage] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [isWritingTemplate, setIsWritingTemplate] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [difficultyFilter, setDifficultyFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const importDirectoryRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +59,64 @@ export function AdminProblemsPage() {
     };
   }, []);
 
+  function renderImportError(item, index) {
+    if (item && typeof item === "object" && Array.isArray(item.loc) && typeof item.msg === "string") {
+      return `第 ${index + 1} 条校验错误 / ${item.loc.join(" / ")}：${item.msg}`;
+    }
+    return `第 ${item.index} 项${item.slug ? `（${item.slug}）` : ""}${item.field ? ` / ${item.field}` : ""}：${item.message}`;
+  }
+
+  const difficultyOptions = [
+    { value: "", label: "全部难度" },
+    { value: "easy", label: "easy" },
+    { value: "medium", label: "medium" },
+    { value: "hard", label: "hard" },
+  ];
+  const sourceOptions = useMemo(
+    () => [
+      { value: "", label: "全部来源" },
+      ...[...new Set(problems.map((problem) => String(problem.source ?? "").trim()).filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, "zh-CN"))
+        .map((source) => ({ value: source, label: source })),
+    ],
+    [problems],
+  );
+  const tagOptions = useMemo(
+    () => [
+      { value: "", label: "全部标签" },
+      ...[...new Set(problems.flatMap((problem) => problem.tags ?? []))]
+        .sort((left, right) => left.localeCompare(right, "zh-CN"))
+        .map((tag) => ({ value: tag, label: tag })),
+    ],
+    [problems],
+  );
+  const filteredProblems = useMemo(() => {
+    const normalizedKeyword = keyword.trim().toLowerCase();
+    return problems.filter((problem) => {
+      if (difficultyFilter && problem.difficulty !== difficultyFilter) {
+        return false;
+      }
+      if (sourceFilter && (problem.source ?? "") !== sourceFilter) {
+        return false;
+      }
+      if (tagFilter && !(problem.tags ?? []).includes(tagFilter)) {
+        return false;
+      }
+      if (!normalizedKeyword) {
+        return true;
+      }
+
+      const haystacks = [
+        problem.title,
+        problem.slug,
+        problem.domjudge_problem_id,
+        problem.source,
+        ...(problem.tags ?? []),
+      ];
+      return haystacks.some((item) => String(item ?? "").toLowerCase().includes(normalizedKeyword));
+    });
+  }, [difficultyFilter, keyword, problems, sourceFilter, tagFilter]);
+
   return (
     <div>
       <PageHeader
@@ -67,64 +128,91 @@ export function AdminProblemsPage() {
             <button
               className="ghost-button"
               onClick={async () => {
+                setIsWritingTemplate(true);
                 try {
                   const payload = await fetchAdminProblemImportTemplate();
-                  downloadJsonFile("oj-problems-import-template.json", payload);
-                  setMessage("导入模板已下载。");
+                  const outputName = await writeProblemPackagesToDirectory(payload.items, "oj-problem-package-template");
+                  setMessage(`题包模板已写入目录：${outputName}`);
                   setImportErrors([]);
+                  setError("");
+                  showFeedback("题包模板已写入所选目录。", { tone: "success" });
                 } catch (submitError) {
                   setError(submitError.message);
+                  showFeedback(submitError.message, { tone: "error", duration: 2200 });
+                } finally {
+                  setIsWritingTemplate(false);
                 }
               }}
               type="button"
             >
-              下载模板
+              {isWritingTemplate ? "写入模板中..." : "写入模板"}
             </button>
             <button
               className="ghost-button"
               onClick={async () => {
+                setIsExporting(true);
                 try {
                   const payload = await exportAdminProblems();
-                  downloadJsonFile("oj-problems-export.json", payload);
-                  setMessage("题目与测试点已导出。");
+                  const outputName = await writeProblemPackagesToDirectory(payload.items, "oj-problem-packages");
+                  setMessage(`题目目录题包已写入：${outputName}`);
                   setImportErrors([]);
+                  setError("");
+                  showFeedback("目录题包已导出到所选目录。", { tone: "success" });
                 } catch (submitError) {
                   setError(submitError.message);
+                  showFeedback(submitError.message, { tone: "error", duration: 2200 });
+                } finally {
+                  setIsExporting(false);
                 }
               }}
               type="button"
             >
-              导出全部
+              {isExporting ? "导出中..." : "导出题包"}
             </button>
-            <label className="ghost-button cursor-pointer">
-              导入 JSON
-              <input
-                className="hidden"
-                type="file"
-                accept="application/json"
-                onChange={async (event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) {
-                    return;
-                  }
-                  try {
-                    const rawText = await file.text();
-                    const payload = JSON.parse(rawText);
-                    const result = await importAdminProblems(payload);
-                    const refreshed = await fetchAdminProblems();
-                    setProblems(refreshed);
-                    setMessage(`成功导入 ${result.created_items.length} 道题目。`);
-                    setImportErrors([]);
-                    setError("");
-                  } catch (submitError) {
-                    setError(submitError.message || "导入文件格式不正确。");
-                    setImportErrors(submitError.details ?? []);
-                  } finally {
-                    event.target.value = "";
-                  }
-                }}
-              />
-            </label>
+            <button
+              className="ghost-button"
+              type="button"
+              onClick={() => importDirectoryRef.current?.click()}
+            >
+              {isImporting ? "导入中..." : "导入题包"}
+            </button>
+            <input
+              ref={importDirectoryRef}
+              className="hidden"
+              type="file"
+              multiple
+              webkitdirectory=""
+              directory=""
+              onChange={async (event) => {
+                const files = event.target.files;
+                if (!files?.length) {
+                  return;
+                }
+                setIsImporting(true);
+                try {
+                  const payload = await readProblemPackagesFromFileList(files);
+                  const result = await importAdminProblems(payload);
+                  const refreshed = await fetchAdminProblems();
+                  setProblems(refreshed);
+                  setMessage(`成功导入 ${result.created_items.length} 道题目。`);
+                  setImportErrors([]);
+                  setError("");
+                  showFeedback(`成功导入 ${result.created_items.length} 道题目。`, { tone: "success" });
+                } catch (submitError) {
+                  setError(submitError.message || "导入目录题包失败。");
+                  setImportErrors(submitError.details ?? []);
+                  showFeedback(submitError.message || "导入目录题包失败。", { tone: "error", duration: 2200 });
+                } finally {
+                  event.target.value = "";
+                  setIsImporting(false);
+                }
+              }}
+            />
+            {!canWriteProblemPackages() ? (
+              <div className="rounded-2xl border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-100">
+                当前浏览器不支持直接写目录，建议使用 Chrome。
+              </div>
+            ) : null}
             <Link className="primary-button" to="/admin/problems/new">
               新建题目
             </Link>
@@ -143,7 +231,7 @@ export function AdminProblemsPage() {
               <div className="grid gap-2">
                 {importErrors.map((item, index) => (
                   <div key={`${item.slug ?? "error"}-${index}`} className="rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-100">
-                    第 {item.index} 项{item.slug ? `（${item.slug}）` : ""}{item.field ? ` / ${item.field}` : ""}：{item.message}
+                    {renderImportError(item, index)}
                   </div>
                 ))}
               </div>
@@ -170,36 +258,113 @@ export function AdminProblemsPage() {
               <div className="grid gap-2">
                 {importErrors.map((item, index) => (
                   <div key={`${item.slug ?? "error-inline"}-${index}`}>
-                    第 {item.index} 项{item.slug ? `（${item.slug}）` : ""}{item.field ? ` / ${item.field}` : ""}：{item.message}
+                    {renderImportError(item, index)}
                   </div>
                 ))}
               </div>
             </div>
           ) : null}
-          <div className="mb-3 grid grid-cols-[0.8fr_1.4fr_0.9fr_0.8fr_0.8fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">
+          <div className="mb-4 grid gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-4 lg:grid-cols-[minmax(0,1.5fr)_220px_220px_220px_auto]">
+            <label className="grid gap-2 lg:col-span-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">搜索</span>
+              <input
+                className="input-field"
+                placeholder="按标题、slug、公开题号、来源、标签搜索"
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+              />
+            </label>
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">难度</span>
+              <SelectField options={difficultyOptions} value={difficultyFilter} onChange={setDifficultyFilter} />
+            </label>
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">来源</span>
+              <SelectField options={sourceOptions} value={sourceFilter} onChange={setSourceFilter} />
+            </label>
+            <label className="grid gap-2">
+              <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">标签</span>
+              <SelectField options={tagOptions} value={tagFilter} onChange={setTagFilter} />
+            </label>
+            <div className="flex flex-wrap items-end justify-between gap-3 lg:col-span-5">
+              <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-4 py-3 text-sm text-[color:var(--theme-text)]">
+                当前筛出 {filteredProblems.length} 题 / 总计 {problems.length} 题
+              </div>
+              <button
+                className="ghost-button"
+                type="button"
+                onClick={() => {
+                  setKeyword("");
+                  setDifficultyFilter("");
+                  setSourceFilter("");
+                  setTagFilter("");
+                }}
+              >
+                清空筛选
+              </button>
+            </div>
+          </div>
+
+          <div className="mb-3 grid grid-cols-[0.7fr_1.6fr_1fr_0.9fr_0.8fr_1.3fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">
             <span>ID</span>
             <span>标题</span>
+            <span>来源</span>
             <span>Slug</span>
             <span>难度</span>
             <span className="text-right">操作</span>
           </div>
 
           <div className="grid gap-3">
-            {problems.map((problem) => (
+            {filteredProblems.length === 0 ? (
+              <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-8 text-sm text-[color:var(--theme-text)]">
+                当前筛选条件下没有匹配题目。
+              </div>
+            ) : filteredProblems.map((problem) => (
               <div
                 key={problem.id}
-                className="grid grid-cols-[0.8fr_1.4fr_0.9fr_0.8fr_0.8fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4"
+                className="grid grid-cols-[0.7fr_1.6fr_1fr_0.9fr_0.8fr_1.3fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4"
               >
                 <div className="text-sm text-[color:var(--theme-text)]">#{problem.id}</div>
-                <div className="text-sm font-semibold text-[color:var(--theme-title)]">{problem.title}</div>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-[color:var(--theme-title)]">{problem.title}</div>
+                  {problem.tags?.length ? (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {problem.tags.slice(0, 4).map((tag) => (
+                        <span key={tag} className="rounded-full border border-[color:var(--theme-panel-border)] px-2.5 py-1 text-[11px] text-[color:var(--theme-text-muted)]">
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="text-sm text-[color:var(--theme-text)]">{problem.source || "未填写"}</div>
                 <div className="text-sm text-[color:var(--theme-text)]">/{problem.slug}</div>
                 <div className="text-sm text-[color:var(--theme-text)]">{problem.difficulty}</div>
-                <div className="flex justify-end gap-3">
-                  <Link className="ghost-button" to={`/admin/problems/${problem.id}`}>
+                <div className="flex flex-wrap justify-end gap-3">
+                  <button
+                    className="ghost-button whitespace-nowrap"
+                    onClick={async () => {
+                      const confirmed = window.confirm(`确认重判题目「${problem.title}」的全部已完成提交吗？`);
+                      if (!confirmed) {
+                        return;
+                      }
+                      try {
+                        const result = await rejudgeProblemSubmissions(problem.id);
+                        setMessage(`题目 #${problem.id} 已加入重判：匹配 ${result.matched_count} 条，入队 ${result.queued_count} 条。`);
+                        setError("");
+                      } catch (submitError) {
+                        setError(submitError.message);
+                      }
+                    }}
+                    type="button"
+                  >
+                    重判
+                  </button>
+                  <Link className="ghost-button whitespace-nowrap" to={`/admin/problems/${problem.id}`}>
                     编辑
                   </Link>
                   <button
-                    className="ghost-button border-rose-400/30 text-rose-700 hover:bg-rose-500/10 dark:text-rose-200"
+                    className="ghost-button whitespace-nowrap border-rose-400/30 text-rose-700 hover:bg-rose-500/10 dark:text-rose-200"
                     onClick={async () => {
                       const confirmed = window.confirm(`确认删除题目「${problem.title}」吗？相关测试点和提交会一起删除。`);
                       if (!confirmed) {

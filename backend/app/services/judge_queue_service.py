@@ -37,6 +37,19 @@ def get_queue_length() -> int:
     return int(_get_redis_client().llen(settings.judge_queue_name))
 
 
+def get_queued_submission_ids() -> set[int]:
+    """Return submission ids currently waiting in Redis."""
+    raw_items = _get_redis_client().lrange(settings.judge_queue_name, 0, -1)
+    queued_ids: set[int] = set()
+    for raw_payload in raw_items:
+        try:
+            payload = json.loads(raw_payload)
+            queued_ids.add(int(payload["submission_id"]))
+        except Exception:
+            continue
+    return queued_ids
+
+
 def write_worker_heartbeat() -> None:
     """Persist a worker heartbeat timestamp in Redis."""
     _get_redis_client().set(

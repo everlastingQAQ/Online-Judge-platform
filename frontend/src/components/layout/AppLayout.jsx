@@ -1,6 +1,7 @@
 import { Outlet } from "react-router-dom";
 
 import { NavBar } from "./NavBar";
+import { ThemeToggleFab } from "../theme/ThemeToggleFab";
 
 export function AppLayout() {
   return (
@@ -9,6 +10,7 @@ export function AppLayout() {
       <main className="page-shell">
         <Outlet />
       </main>
+      <ThemeToggleFab />
     </div>
   );
 }

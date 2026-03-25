@@ -72,6 +72,7 @@ def export_admin_problem_import_template(
                 "title": "Sample Problem",
                 "slug": "sample-problem",
                 "domjudge_problem_id": None,
+                "source": "AcWing 蓝桥杯算法提高课",
                 "description": "Describe the task here.",
                 "input_description": "Describe the input format.",
                 "output_description": "Describe the output format.",

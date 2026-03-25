@@ -16,7 +16,7 @@ from app.models.test_case import TestCase
 from app.models.user import User
 from app.schemas.submission import SubmissionCreate
 from app.services.domjudge_service import run_domjudge_judge
-from app.services.judge_queue_service import enqueue_submission
+from app.services.judge_queue_service import enqueue_submission, get_queued_submission_ids
 
 
 def create_submission(db: Session, user_id: int, payload: SubmissionCreate) -> Submission:
@@ -124,6 +124,39 @@ def run_submission_pipeline(submission_id: int) -> None:
     enqueue_submission(submission_id)
 
 
+def recover_unfinished_submissions() -> int:
+    """Requeue pending/running submissions that were left behind after restart."""
+    db = SessionLocal()
+    try:
+        queued_ids = get_queued_submission_ids()
+        submissions = list(
+            db.scalars(
+                select(Submission)
+                .where(Submission.status.in_((JudgeStatus.PENDING, JudgeStatus.RUNNING)))
+                .order_by(Submission.created_at.asc(), Submission.id.asc())
+            )
+        )
+
+        recovered_count = 0
+        for submission in submissions:
+            if submission.id in queued_ids:
+                continue
+
+            if submission.status == JudgeStatus.RUNNING:
+                submission.status = JudgeStatus.PENDING
+
+            enqueue_submission(submission.id)
+            recovered_count += 1
+
+        if recovered_count:
+            db.commit()
+        else:
+            db.rollback()
+        return recovered_count
+    finally:
+        db.close()
+
+
 def mark_submission_dispatch_failed(submission_id: int, message: str) -> None:
     """Persist a queue or dispatch failure on the submission itself."""
     db = SessionLocal()
@@ -213,6 +246,7 @@ def get_submission_status_counts(db: Session) -> dict[str, int]:
     ).all()
     counts = {str(status): int(count) for status, count in rows}
     return {
+        "accepted": counts.get(JudgeStatus.AC.value, 0),
         "pending": counts.get(JudgeStatus.PENDING.value, 0),
         "running": counts.get(JudgeStatus.RUNNING.value, 0),
         "failed": sum(counts.get(status.value, 0) for status in (JudgeStatus.WA, JudgeStatus.TLE, JudgeStatus.RE, JudgeStatus.CE)),
@@ -231,9 +265,13 @@ def get_failure_breakdown(db: Session) -> dict[str, int]:
     return {status.value: counts.get(status.value, 0) for status in failure_statuses}
 
 
-def get_failure_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | str]]:
-    """Return hourly failed submission counts for the recent time window."""
-    failure_statuses = (JudgeStatus.WA, JudgeStatus.TLE, JudgeStatus.RE, JudgeStatus.CE)
+def _build_status_trend(
+    db: Session,
+    *,
+    statuses: tuple[JudgeStatus, ...],
+    hours: int = 24,
+) -> list[dict[str, int | str]]:
+    """Return hourly submission counts for the given status set."""
     now = datetime.now(timezone.utc)
     window_start = now - timedelta(hours=hours - 1)
     rows = db.execute(
@@ -241,7 +279,7 @@ def get_failure_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | s
             func.date_trunc("hour", Submission.created_at).label("bucket"),
             func.count(Submission.id),
         )
-        .where(Submission.status.in_(failure_statuses), Submission.created_at >= window_start)
+        .where(Submission.status.in_(statuses), Submission.created_at >= window_start)
         .group_by("bucket")
         .order_by("bucket")
     ).all()
@@ -257,6 +295,25 @@ def get_failure_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | s
             }
         )
     return trend
+
+
+def get_failure_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | str]]:
+    """Return hourly failed submission counts for the recent time window."""
+    return _build_status_trend(
+        db,
+        statuses=(JudgeStatus.WA, JudgeStatus.TLE, JudgeStatus.RE, JudgeStatus.CE),
+        hours=hours,
+    )
+
+
+def get_accepted_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | str]]:
+    """Return hourly AC submission counts for the recent time window."""
+    return _build_status_trend(db, statuses=(JudgeStatus.AC,), hours=hours)
+
+
+def get_wrong_answer_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | str]]:
+    """Return hourly WA submission counts for the recent time window."""
+    return _build_status_trend(db, statuses=(JudgeStatus.WA,), hours=hours)
 
 
 def retry_submission(db: Session, submission_id: int) -> Submission | None:
@@ -297,6 +354,48 @@ def retry_submissions(db: Session, submission_ids: list[int]) -> tuple[list[Subm
             rejected.append(f"#{submission_id}: {exc}")
 
     return queued, rejected
+
+
+def rejudge_submissions(
+    db: Session,
+    *,
+    problem_id: int | None = None,
+    contest_id: int | None = None,
+    status: JudgeStatus | None = None,
+) -> tuple[int, list[int], list[str]]:
+    """Reset finished submissions in one scope and enqueue them again."""
+    statement = select(Submission).order_by(Submission.id.asc())
+    if problem_id is not None:
+        statement = statement.where(Submission.problem_id == problem_id)
+    if contest_id is not None:
+        statement = statement.where(Submission.contest_id == contest_id)
+    if status is not None:
+        statement = statement.where(Submission.status == status)
+
+    submissions = list(db.scalars(statement))
+    matched_count = len(submissions)
+    if not submissions:
+        return 0, [], []
+
+    rejected: list[str] = []
+    queued_ids: list[int] = []
+
+    for submission in submissions:
+        if submission.status in {JudgeStatus.PENDING, JudgeStatus.RUNNING}:
+            rejected.append(f"#{submission.id}: Submission is already pending or running")
+            continue
+        submission.status = JudgeStatus.PENDING
+        queued_ids.append(submission.id)
+
+    if queued_ids:
+        db.execute(delete(JudgeResult).where(JudgeResult.submission_id.in_(queued_ids)))
+        db.commit()
+        for submission_id in queued_ids:
+            enqueue_submission(submission_id, attempt=1)
+    else:
+        db.rollback()
+
+    return matched_count, queued_ids, rejected
 
 
 def _build_submission_statement(

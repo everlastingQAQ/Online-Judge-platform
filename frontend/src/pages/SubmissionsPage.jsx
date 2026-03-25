@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { SubmissionRow } from "../components/submission/SubmissionRow";
+import { useActionFeedback } from "../components/ui/ActionFeedbackProvider";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SelectField } from "../components/ui/SelectField";
 import { useAuth } from "../hooks/useAuth";
 import { fetchMySubmissions, fetchSubmissions } from "../services/submissions";
 import { fetchProblems } from "../services/problems";
@@ -23,8 +25,16 @@ const statusOptions = [
 
 const languageOptions = [
   { value: "", label: "全部语言" },
-  { value: "cpp20", label: "C++20" },
+  { value: "c11", label: "C11 (GCC 13)" },
+  { value: "cpp20", label: "C++20 (GCC 13)" },
+  { value: "csharp", label: "C# (.NET 8)" },
+  { value: "go", label: "Go 1.22" },
+  { value: "java17", label: "Java 17 (OpenJDK 17)" },
+  { value: "javascript", label: "JavaScript (Node 20)" },
+  { value: "kotlin", label: "Kotlin 2.1" },
+  { value: "php", label: "PHP 8.3" },
   { value: "python311", label: "Python 3.11" },
+  { value: "rust", label: "Rust 1.77" },
 ];
 
 const defaultPage = {
@@ -37,6 +47,7 @@ const defaultPage = {
 
 export function SubmissionsPage() {
   const { user } = useAuth();
+  const { showFeedback } = useActionFeedback();
   const [searchParams, setSearchParams] = useSearchParams();
   const scope = searchParams.get("scope") === "mine" ? "mine" : "all";
   const statusFilter = searchParams.get("status") ?? "";
@@ -44,6 +55,7 @@ export function SubmissionsPage() {
   const queryFilter = searchParams.get("q") ?? "";
   const problemFilter = searchParams.get("problem_id") ?? "";
   const contestFilter = searchParams.get("contest_id") ?? "";
+  const problemTitleFilter = searchParams.get("problem_title") ?? "";
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
   const [submissionPage, setSubmissionPage] = useState(defaultPage);
   const [problems, setProblems] = useState([]);
@@ -136,14 +148,50 @@ export function SubmissionsPage() {
     { key: "all", label: "全部提交" },
     { key: "mine", label: "我的提交" },
   ];
+  const currentProblem = problems.find((problem) => String(problem.id) === String(problemFilter));
+  const currentContest = contests.find((contest) => String(contest.id) === String(contestFilter));
+  const scopedProblemTitle = currentProblem?.title ?? problemTitleFilter;
+  const pageDescription = problemFilter
+    ? `当前展示${scopedProblemTitle ? `「${scopedProblemTitle}」` : "该题"}的提交记录，可继续叠加状态、语言和比赛来源筛选。`
+    : "按 OJ 表格方式查看全站提交，或切换为只看我的提交。";
 
   return (
     <div>
       <PageHeader
         eyebrow="Submissions"
         title="提交记录"
-        description="按 OJ 表格方式查看全站提交，或切换为只看我的提交。"
+        description={pageDescription}
       />
+
+      {problemFilter || contestFilter ? (
+        <div className="panel mb-5 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="grid gap-1">
+            <div className="text-sm font-semibold text-[color:var(--theme-title)]">
+              {problemFilter ? `当前题目：${scopedProblemTitle || `Problem #${problemFilter}`}` : "当前已按比赛来源筛选"}
+            </div>
+            <div className="text-sm text-[color:var(--theme-text-muted)]">
+              {contestFilter
+                ? `比赛来源：${contestFilter === "-1" ? "练习提交" : currentContest?.title ?? `Contest #${contestFilter}`}`
+                : "只显示当前题目的提交记录。"}
+            </div>
+          </div>
+          <button
+            className="ghost-button"
+            type="button"
+            onClick={() => {
+              const next = new URLSearchParams(searchParams);
+              next.delete("problem_id");
+              next.delete("problem_title");
+              next.delete("contest_id");
+              next.delete("page");
+              setSearchParams(next);
+              showFeedback("已返回完整提交记录。", { tone: "success" });
+            }}
+          >
+            查看全部提交
+          </button>
+        </div>
+      ) : null}
 
       <div className="mb-5 flex flex-wrap gap-3">
         {toggleOptions.map((option) => {
@@ -152,7 +200,10 @@ export function SubmissionsPage() {
             <button
               key={option.key}
               type="button"
-              onClick={() => updateScope(option.key)}
+              onClick={() => {
+                updateScope(option.key);
+                showFeedback(option.key === "mine" ? "已切换到我的提交。" : "已切换到全部提交。", { tone: "success" });
+              }}
               className={[
                 "rounded-full border px-4 py-2 text-sm transition",
                 isActive
@@ -168,7 +219,7 @@ export function SubmissionsPage() {
 
       <div className="panel mb-5 grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-4">
         <label className="grid gap-2 md:col-span-2 xl:col-span-4">
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">搜索</span>
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">搜索</span>
           <input
             className="input-field"
             placeholder="按提交号、题目标题、Slug 或作者搜索"
@@ -178,50 +229,35 @@ export function SubmissionsPage() {
         </label>
 
         <label className="grid gap-2">
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">状态</span>
-          <select className="input-field" value={statusFilter} onChange={(event) => updateFilter("status", event.target.value)}>
-            {statusOptions.map((option) => (
-              <option key={option.value || "all-status"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">状态</span>
+          <SelectField options={statusOptions} value={statusFilter} onChange={(nextValue) => updateFilter("status", nextValue)} />
         </label>
 
         <label className="grid gap-2">
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">语言</span>
-          <select className="input-field" value={languageFilter} onChange={(event) => updateFilter("language", event.target.value)}>
-            {languageOptions.map((option) => (
-              <option key={option.value || "all-language"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">语言</span>
+          <SelectField options={languageOptions} value={languageFilter} onChange={(nextValue) => updateFilter("language", nextValue)} />
         </label>
 
         <label className="grid gap-2">
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">题目</span>
-          <select className="input-field" value={problemFilter} onChange={(event) => updateFilter("problem_id", event.target.value)}>
-            <option value="">全部题目</option>
-            {problems.map((problem) => (
-              <option key={problem.id} value={problem.id}>
-                {problem.title}
-              </option>
-            ))}
-          </select>
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">题目</span>
+          <SelectField
+            options={[{ value: "", label: "全部题目" }, ...problems.map((problem) => ({ value: String(problem.id), label: problem.title }))]}
+            value={problemFilter}
+            onChange={(nextValue) => updateFilter("problem_id", nextValue)}
+          />
         </label>
 
         <label className="grid gap-2">
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">比赛来源</span>
-          <select className="input-field" value={contestFilter} onChange={(event) => updateFilter("contest_id", event.target.value)}>
-            <option value="">全部来源</option>
-            <option value="-1">练习提交</option>
-            {contests.map((contest) => (
-              <option key={contest.id} value={contest.id}>
-                {contest.title}
-              </option>
-            ))}
-          </select>
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">比赛来源</span>
+          <SelectField
+            options={[
+              { value: "", label: "全部来源" },
+              { value: "-1", label: "练习提交" },
+              ...contests.map((contest) => ({ value: String(contest.id), label: contest.title })),
+            ]}
+            value={contestFilter}
+            onChange={(nextValue) => updateFilter("contest_id", nextValue)}
+          />
         </label>
       </div>
 
@@ -242,8 +278,8 @@ export function SubmissionsPage() {
             className={[
               "grid border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]",
               scope === "all"
-                ? "grid-cols-[110px_180px_minmax(220px,1.3fr)_150px_130px_110px_110px_170px]"
-                : "grid-cols-[110px_minmax(220px,1.4fr)_150px_130px_110px_110px_170px]",
+                ? "grid-cols-[110px_180px_minmax(220px,1.3fr)_190px_130px_110px_110px_170px_120px]"
+                : "grid-cols-[110px_minmax(220px,1.4fr)_190px_130px_110px_110px_170px_120px]",
             ].join(" ")}
           >
             <span>#</span>
@@ -254,6 +290,7 @@ export function SubmissionsPage() {
             <span>Time</span>
             <span>Memory</span>
             <span>Sent</span>
+            <span className="text-right">详情</span>
           </div>
 
           <div className="grid">
@@ -276,7 +313,10 @@ export function SubmissionsPage() {
               className="ghost-button"
               type="button"
               disabled={submissionPage.page <= 1}
-              onClick={() => updatePage(submissionPage.page - 1)}
+              onClick={() => {
+                updatePage(submissionPage.page - 1);
+                showFeedback(`已切换到第 ${submissionPage.page - 1} 页。`, { tone: "info" });
+              }}
             >
               上一页
             </button>
@@ -285,7 +325,10 @@ export function SubmissionsPage() {
               className="ghost-button"
               type="button"
               disabled={submissionPage.page >= submissionPage.total_pages}
-              onClick={() => updatePage(submissionPage.page + 1)}
+              onClick={() => {
+                updatePage(submissionPage.page + 1);
+                showFeedback(`已切换到第 ${submissionPage.page + 1} 页。`, { tone: "info" });
+              }}
             >
               下一页
             </button>

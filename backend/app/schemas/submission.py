@@ -42,6 +42,7 @@ class SubmissionRead(BaseModel):
     problem_id: int
     problem_title: str | None = None
     problem_slug: str | None = None
+    problem_public_id: str | None = None
     contest_id: int | None = None
     contest_title: str | None = None
     language: ProgrammingLanguage

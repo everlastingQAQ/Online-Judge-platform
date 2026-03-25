@@ -36,6 +36,14 @@ export async function registerContest(contestId) {
   }
 }
 
+export async function unregisterContest(contestId) {
+  try {
+    await apiClient.delete(`/contests/${contestId}/register`);
+  } catch (error) {
+    throw new Error(extractApiError(error, "取消报名失败"));
+  }
+}
+
 export async function fetchMyContestSubmissions(contestId) {
   try {
     const response = await apiClient.get(`/contests/${contestId}/my-submissions`);
@@ -60,6 +68,41 @@ export async function fetchAdminContestDetail(contestId) {
     return response.data;
   } catch (error) {
     throw new Error(extractApiError(error, "获取比赛管理详情失败"));
+  }
+}
+
+export async function fetchAdminContestLeaderboard(contestId) {
+  try {
+    const response = await apiClient.get(`/admin/contests/${contestId}/leaderboard`);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "获取比赛管理排行榜失败"));
+  }
+}
+
+export async function createAdminContestAnnouncement(contestId, payload) {
+  try {
+    const response = await apiClient.post(`/admin/contests/${contestId}/announcements`, payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "创建比赛公告失败"));
+  }
+}
+
+export async function updateAdminContestAnnouncement(contestId, announcementId, payload) {
+  try {
+    const response = await apiClient.put(`/admin/contests/${contestId}/announcements/${announcementId}`, payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "更新比赛公告失败"));
+  }
+}
+
+export async function deleteAdminContestAnnouncement(contestId, announcementId) {
+  try {
+    await apiClient.delete(`/admin/contests/${contestId}/announcements/${announcementId}`);
+  } catch (error) {
+    throw new Error(extractApiError(error, "删除比赛公告失败"));
   }
 }
 

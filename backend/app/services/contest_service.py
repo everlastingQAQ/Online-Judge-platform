@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.core.enums import JudgeStatus
 from app.models.contest import Contest
+from app.models.contest_announcement import ContestAnnouncement
 from app.models.contest_participant import ContestParticipant
 from app.models.contest_problem import ContestProblem
 from app.models.contest_scoreboard_snapshot import ContestScoreboardSnapshot
@@ -27,6 +28,7 @@ def list_public_contests(db: Session) -> list[Contest]:
             selectinload(Contest.contest_problems).selectinload(ContestProblem.problem),
             selectinload(Contest.participants).selectinload(ContestParticipant.user),
             selectinload(Contest.scoreboard_snapshots),
+            selectinload(Contest.announcements),
         )
         .where(Contest.is_published.is_(True))
         .order_by(Contest.start_time.desc(), Contest.id.desc())
@@ -42,6 +44,7 @@ def get_public_contest_by_id(db: Session, contest_id: int) -> Contest | None:
             selectinload(Contest.contest_problems).selectinload(ContestProblem.problem),
             selectinload(Contest.participants).selectinload(ContestParticipant.user),
             selectinload(Contest.scoreboard_snapshots),
+            selectinload(Contest.announcements),
         )
         .where(Contest.id == contest_id, Contest.is_published.is_(True))
     )
@@ -56,6 +59,7 @@ def get_contest_by_id(db: Session, contest_id: int) -> Contest | None:
             selectinload(Contest.contest_problems).selectinload(ContestProblem.problem),
             selectinload(Contest.participants).selectinload(ContestParticipant.user),
             selectinload(Contest.scoreboard_snapshots),
+            selectinload(Contest.announcements),
         )
         .where(Contest.id == contest_id)
     )
@@ -78,6 +82,13 @@ def is_contest_active(contest: Contest) -> bool:
     start = contest.start_time.astimezone(timezone.utc)
     end = contest.end_time.astimezone(timezone.utc)
     return contest.is_published and start <= now <= end
+
+
+def is_contest_started(contest: Contest) -> bool:
+    """Return whether a contest has started."""
+    now = datetime.now(timezone.utc)
+    start = contest.start_time.astimezone(timezone.utc)
+    return contest.is_published and now >= start
 
 
 def is_contest_frozen(contest: Contest) -> bool:
@@ -119,9 +130,86 @@ def register_for_contest(db: Session, contest: Contest, user: User) -> ContestPa
     return participant
 
 
+def unregister_for_contest(db: Session, contest: Contest, user: User) -> bool:
+    """Delete one contest registration if it exists."""
+    existing = db.scalar(
+        select(ContestParticipant).where(
+            ContestParticipant.contest_id == contest.id,
+            ContestParticipant.user_id == user.id,
+        )
+    )
+    if existing is None:
+        return False
+
+    db.delete(existing)
+    db.commit()
+    return True
+
+
 def list_contest_participants(contest: Contest) -> list[ContestParticipant]:
     """Return contest registrations ordered by earliest registration first."""
     return sorted(contest.participants, key=lambda item: (item.created_at, item.id))
+
+
+def list_contest_announcements(contest: Contest, *, include_unpublished: bool = False) -> list[ContestAnnouncement]:
+    """Return contest announcements ordered newest first."""
+    items = list(contest.announcements)
+    if not include_unpublished:
+        items = [item for item in items if item.is_published]
+    return sorted(items, key=lambda item: (item.created_at, item.id), reverse=True)
+
+
+def get_contest_announcement_by_id(db: Session, contest_id: int, announcement_id: int) -> ContestAnnouncement | None:
+    """Return one announcement belonging to the given contest."""
+    statement = select(ContestAnnouncement).where(
+        ContestAnnouncement.id == announcement_id,
+        ContestAnnouncement.contest_id == contest_id,
+    )
+    return db.scalar(statement)
+
+
+def create_contest_announcement(
+    db: Session,
+    *,
+    contest: Contest,
+    title: str,
+    content: str,
+    is_published: bool,
+) -> ContestAnnouncement:
+    """Create one contest announcement."""
+    announcement = ContestAnnouncement(
+        contest_id=contest.id,
+        title=title,
+        content=content,
+        is_published=is_published,
+    )
+    db.add(announcement)
+    db.commit()
+    db.refresh(announcement)
+    return announcement
+
+
+def update_contest_announcement(
+    db: Session,
+    announcement: ContestAnnouncement,
+    *,
+    title: str,
+    content: str,
+    is_published: bool,
+) -> ContestAnnouncement:
+    """Update one contest announcement."""
+    announcement.title = title
+    announcement.content = content
+    announcement.is_published = is_published
+    db.commit()
+    db.refresh(announcement)
+    return announcement
+
+
+def delete_contest_announcement(db: Session, announcement: ContestAnnouncement) -> None:
+    """Delete one contest announcement."""
+    db.delete(announcement)
+    db.commit()
 
 
 def list_contest_scoreboard_snapshots(contest: Contest) -> list[ContestScoreboardSnapshot]:
@@ -328,6 +416,7 @@ def list_admin_contests(db: Session) -> list[Contest]:
             selectinload(Contest.contest_problems).selectinload(ContestProblem.problem),
             selectinload(Contest.participants).selectinload(ContestParticipant.user),
             selectinload(Contest.scoreboard_snapshots),
+            selectinload(Contest.announcements),
         )
         .order_by(Contest.start_time.desc(), Contest.id.desc())
     )

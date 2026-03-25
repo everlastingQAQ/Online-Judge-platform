@@ -3,7 +3,14 @@ import { apiClient, extractApiError } from "./api";
 export async function fetchAdminProblems() {
   try {
     const response = await apiClient.get("/admin/problems");
-    return response.data;
+    const payload = response.data;
+    if (Array.isArray(payload)) {
+      return payload;
+    }
+    if (Array.isArray(payload?.items)) {
+      return payload.items;
+    }
+    return [];
   } catch (error) {
     throw new Error(extractApiError(error, "获取管理员题目列表失败"));
   }
@@ -42,7 +49,8 @@ export async function importAdminProblems(payload) {
     return response.data;
   } catch (error) {
     const wrapped = new Error(extractApiError(error, "导入题目失败"));
-    wrapped.details = error?.response?.data?.detail?.errors ?? [];
+    const detail = error?.response?.data?.detail;
+    wrapped.details = detail?.errors ?? (Array.isArray(detail) ? detail : []);
     throw wrapped;
   }
 }

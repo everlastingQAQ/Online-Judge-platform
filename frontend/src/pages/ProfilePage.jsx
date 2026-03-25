@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { ProfileSettingsSections } from "../components/profile/ProfileSettingsSections";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { fetchMyProfile } from "../services/profile";
@@ -220,7 +221,7 @@ export function ProfilePage() {
         <PageHeader
           eyebrow="Profile"
           title="个人主页"
-          description="这里聚合当前用户的基本资料、提交统计与年度活跃热图。"
+          description="这里聚合当前用户的基本资料、账户设置、提交统计与年度活跃热图。"
         />
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.18fr)_460px]">
@@ -269,6 +270,8 @@ export function ProfilePage() {
       </section>
 
       <ActivityHeatmap profile={profile} />
+
+      <ProfileSettingsSections />
     </div>
   );
 }

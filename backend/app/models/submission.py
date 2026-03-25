@@ -62,6 +62,11 @@ class Submission(Base):
         return self.problem.slug if self.problem is not None else None
 
     @property
+    def problem_public_id(self) -> str | None:
+        """Expose the preferred public-facing problem identifier for links."""
+        return self.problem.public_id if self.problem is not None else None
+
+    @property
     def contest_title(self) -> str | None:
         """Expose the related contest title for response schemas."""
         return self.contest.title if self.contest is not None else None

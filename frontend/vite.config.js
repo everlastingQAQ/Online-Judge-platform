@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: "0.0.0.0",
       port: 5173,
+      allowedHosts: true,
       proxy: {
         // Use a dev proxy so frontend works from localhost, 127.0.0.1,
         // or a LAN IP without hard-coding the backend host into browser requests.

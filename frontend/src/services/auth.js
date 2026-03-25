@@ -36,6 +36,15 @@ export async function updateMyEmail(payload) {
   }
 }
 
+export async function updateMyUsername(payload) {
+  try {
+    const response = await apiClient.patch("/auth/me/username", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "修改用户名失败"));
+  }
+}
+
 export async function updateMyPassword(payload) {
   try {
     const response = await apiClient.patch("/auth/me/password", payload);

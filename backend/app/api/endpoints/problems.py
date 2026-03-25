@@ -7,7 +7,7 @@ from app.api.deps import get_db, get_optional_current_user
 from app.core.enums import DifficultyLevel
 from app.models.user import User
 from app.schemas.problem import ProblemListItem, ProblemListPage, ProblemRead
-from app.services.problem_service import get_problem_by_id, list_problem_tags, list_problems, list_solved_problem_ids_for_user
+from app.services.problem_service import get_problem_by_public_ref, list_problem_tags, list_problems, list_solved_problem_ids_for_user
 
 router = APIRouter(prefix="/problems", tags=["problems"])
 
@@ -54,10 +54,10 @@ def read_problems(
     )
 
 
-@router.get("/{problem_id}", response_model=ProblemRead)
-def read_problem(problem_id: int, db: Session = Depends(get_db)) -> ProblemRead:
-    """Return full problem detail by ID."""
-    problem = get_problem_by_id(db, problem_id)
+@router.get("/{problem_ref}", response_model=ProblemRead)
+def read_problem(problem_ref: str, db: Session = Depends(get_db)) -> ProblemRead:
+    """Return full problem detail by public identifier, slug, or legacy numeric ID."""
+    problem = get_problem_by_public_ref(db, problem_ref)
     if problem is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Problem not found")
 

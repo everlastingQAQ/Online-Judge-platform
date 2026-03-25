@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.core.enums import DifficultyLevel, JudgeStatus, ProgrammingLanguage
-from app.models import Contest, ContestProblem, JudgeResult, Problem, Submission, TestCase
+from app.models import Contest, ContestAnnouncement, ContestParticipant, ContestProblem, JudgeResult, Problem, Submission, TestCase
 
 
 def create_problem(
@@ -16,6 +16,7 @@ def create_problem(
     slug: str,
     difficulty: DifficultyLevel = DifficultyLevel.EASY,
     tags_raw: str = "[]",
+    source: str | None = None,
 ) -> Problem:
     problem = Problem(
         id=problem_id,
@@ -28,6 +29,7 @@ def create_problem(
         sample_output="3",
         difficulty=difficulty,
         tags_raw=tags_raw,
+        source=source,
         time_limit_ms=1000,
         memory_limit_mb=128,
     )
@@ -129,6 +131,44 @@ def attach_problem_to_contest(
     db_session.add(link)
     db_session.commit()
     return link
+
+
+def create_contest_announcement(
+    db_session: Session,
+    *,
+    announcement_id: int,
+    contest_id: int,
+    title: str,
+    content: str,
+    is_published: bool,
+) -> ContestAnnouncement:
+    announcement = ContestAnnouncement(
+        id=announcement_id,
+        contest_id=contest_id,
+        title=title,
+        content=content,
+        is_published=is_published,
+    )
+    db_session.add(announcement)
+    db_session.commit()
+    return announcement
+
+
+def create_contest_participant(
+    db_session: Session,
+    *,
+    participant_id: int,
+    contest_id: int,
+    user_id: int,
+) -> ContestParticipant:
+    participant = ContestParticipant(
+        id=participant_id,
+        contest_id=contest_id,
+        user_id=user_id,
+    )
+    db_session.add(participant)
+    db_session.commit()
+    return participant
 
 
 def create_test_case(

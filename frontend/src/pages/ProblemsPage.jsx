@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ProblemCard } from "../components/problem/ProblemCard";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SelectField } from "../components/ui/SelectField";
 import { fetchProblems } from "../services/problems";
 
 export function ProblemsPage() {
@@ -23,6 +24,18 @@ export function ProblemsPage() {
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const difficultyOptions = [
+    { value: "", label: "全部难度" },
+    { value: "easy", label: "easy" },
+    { value: "medium", label: "medium" },
+    { value: "hard", label: "hard" },
+  ];
+  const tagOptions = [{ value: "", label: "全部标签" }, ...problemPage.available_tags.map((tagItem) => ({ value: tagItem, label: tagItem }))];
+  const statusOptions = [
+    { value: "", label: "全部状态" },
+    { value: "true", label: "已通过" },
+    { value: "false", label: "未通过" },
+  ];
 
   useEffect(() => {
     let cancelled = false;
@@ -90,7 +103,7 @@ export function ProblemsPage() {
           <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Search</span>
           <input
             className="input-field"
-            placeholder="搜索题目标题或 slug"
+            placeholder="搜索题目标题"
             value={search}
             onChange={(event) => updateParams({ q: event.target.value })}
           />
@@ -98,33 +111,17 @@ export function ProblemsPage() {
 
         <label className="grid gap-2">
           <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Difficulty</span>
-          <select className="input-field" value={difficulty} onChange={(event) => updateParams({ difficulty: event.target.value })}>
-            <option value="">全部难度</option>
-            <option value="easy">easy</option>
-            <option value="medium">medium</option>
-            <option value="hard">hard</option>
-          </select>
+          <SelectField options={difficultyOptions} value={difficulty} onChange={(nextValue) => updateParams({ difficulty: nextValue })} />
         </label>
 
         <label className="grid gap-2">
           <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Tag</span>
-          <select className="input-field" value={tag} onChange={(event) => updateParams({ tag: event.target.value })}>
-            <option value="">全部标签</option>
-            {problemPage.available_tags.map((tagItem) => (
-              <option key={tagItem} value={tagItem}>
-                {tagItem}
-              </option>
-            ))}
-          </select>
+          <SelectField options={tagOptions} value={tag} onChange={(nextValue) => updateParams({ tag: nextValue })} />
         </label>
 
         <label className="grid gap-2">
           <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Status</span>
-          <select className="input-field" value={solved} onChange={(event) => updateParams({ solved: event.target.value })}>
-            <option value="">全部状态</option>
-            <option value="true">已通过</option>
-            <option value="false">未通过</option>
-          </select>
+          <SelectField options={statusOptions} value={solved} onChange={(nextValue) => updateParams({ solved: nextValue })} />
         </label>
 
         <div className="flex items-end justify-between gap-3">
@@ -150,8 +147,12 @@ export function ProblemsPage() {
       ) : (
         <div className="grid gap-5">
           <div className="grid gap-5 lg:grid-cols-2">
-            {problemPage.items.map((problem) => (
-              <ProblemCard key={problem.id} problem={problem} />
+            {problemPage.items.map((problem, index) => (
+              <ProblemCard
+                key={problem.id}
+                problem={problem}
+                displayNumber={Math.max(problemPage.total - (problemPage.page - 1) * problemPage.page_size - index, 1)}
+              />
             ))}
           </div>
 

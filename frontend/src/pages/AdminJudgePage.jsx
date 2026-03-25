@@ -4,8 +4,9 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { SelectField } from "../components/ui/SelectField";
 import { fetchJudgeOverview, retryFailedSubmissionsBatch, retrySubmissionByAdmin } from "../services/judge";
-import { formatDateTime } from "../utils/format";
+import { formatDateTime, formatLanguage } from "../utils/format";
 
 const judgeFailureStatusOptions = [
   { value: "", label: "全部失败状态" },
@@ -42,12 +43,72 @@ function statusTone(status) {
   return "text-rose-700 dark:text-rose-200";
 }
 
+function CombinedTrendPanel({ acceptedPoints, wrongAnswerPoints }) {
+  const chartPoints = acceptedPoints.map((point, index) => ({
+    hour: point.hour,
+    accepted: point.count,
+    wrongAnswer: wrongAnswerPoints[index]?.count ?? 0,
+  }));
+  const hasAnySubmission = chartPoints.some((point) => point.accepted > 0 || point.wrongAnswer > 0);
+  const maxCount = Math.max(...chartPoints.map((item) => Math.max(item.accepted, item.wrongAnswer)), 1);
+
+  return (
+    <section className="panel p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">最近 24 小时 AC / WA</div>
+        <div className="flex items-center gap-4 text-xs text-[color:var(--theme-text-muted)]">
+          <span className="inline-flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            AC
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+            WA
+          </span>
+        </div>
+      </div>
+      {hasAnySubmission ? (
+        <div className="mt-4 flex items-end gap-2 overflow-x-auto">
+          {chartPoints.map((point) => {
+            const acceptedHeight = point.accepted > 0 ? Math.max(10, Math.round((point.accepted / maxCount) * 104)) : 4;
+            const wrongAnswerHeight = point.wrongAnswer > 0 ? Math.max(10, Math.round((point.wrongAnswer / maxCount) * 104)) : 4;
+            return (
+              <div key={point.hour} className="flex min-w-10 flex-col items-center gap-2">
+                <div className="flex items-end gap-1">
+                  <div
+                    className="w-3 rounded-t bg-emerald-400/85"
+                    style={{ height: `${acceptedHeight}px` }}
+                    title={`${point.hour} AC: ${point.accepted}`}
+                  />
+                  <div
+                    className="w-3 rounded-t bg-rose-400/85"
+                    style={{ height: `${wrongAnswerHeight}px` }}
+                    title={`${point.hour} WA: ${point.wrongAnswer}`}
+                  />
+                </div>
+                <div className="text-[10px] text-[color:var(--theme-muted)]">{new Date(point.hour).getHours()}:00</div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="mt-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-4 py-5 text-sm text-[color:var(--theme-text-muted)]">
+          最近 24 小时还没有提交，图表已收起到紧凑状态。
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function AdminJudgePage() {
   const { user } = useAuth();
   const [overview, setOverview] = useState(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRetryingBatch, setIsRetryingBatch] = useState(false);
+  const [retryingSubmissionId, setRetryingSubmissionId] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -86,23 +147,20 @@ export function AdminJudgePage() {
       <PageHeader
         eyebrow="Judge"
         title="判题监控"
-        description={canViewFailedSubmissions ? "查看当前队列长度、运行状态和最近失败提交，并支持管理员筛选与重试。" : "查看当前队列长度、运行状态和整体失败趋势。最近失败提交仅对管理员可见。"}
+        description={canViewFailedSubmissions ? "查看当前队列长度、运行状态、AC/WA 趋势和最近失败提交，并支持管理员筛选与重试。" : "查看当前队列长度、运行状态和 AC/WA 趋势。最近失败提交仅对管理员可见。"}
         actions={
-          <div className="flex gap-3">
+          <div className="flex flex-nowrap items-center gap-3">
             {canViewFailedSubmissions ? (
-              <select className="input-field min-w-44" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                {judgeFailureStatusOptions.map((option) => (
-                  <option key={option.value || "all-failed-status"} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+              <SelectField className="min-w-44" options={judgeFailureStatusOptions} value={statusFilter} onChange={setStatusFilter} />
             ) : null}
-            <button className="ghost-button" type="button" onClick={() => {
+            <button className="ghost-button whitespace-nowrap" type="button" onClick={() => {
+              setIsRefreshing(true);
               setIsLoading(true);
-              loadOverview();
+              loadOverview().finally(() => {
+                setIsRefreshing(false);
+              });
             }}>
-              刷新
+              {isRefreshing ? "刷新中..." : "刷新"}
             </button>
           </div>
         }
@@ -124,10 +182,11 @@ export function AdminJudgePage() {
             </div>
           ) : null}
 
-          <section className="grid gap-4 md:grid-cols-5">
+          <section className="grid gap-4 md:grid-cols-6">
             {[
               { label: "Judge Backend", value: overview.judge_backend },
               { label: "Queue", value: overview.queue_length ?? "--" },
+              { label: "AC", value: overview.accepted_count },
               { label: "Pending", value: overview.pending_count },
               { label: "Running", value: overview.running_count },
               { label: "Failed", value: overview.failed_count },
@@ -154,7 +213,7 @@ export function AdminJudgePage() {
             </div>
 
             <div className="panel p-5 md:col-span-2">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">失败原因分类</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">分类</div>
               <div className="mt-4 grid gap-3 sm:grid-cols-4">
                 {Object.entries(overview.failure_breakdown).map(([status, count]) => (
                   <div key={status} className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-4 py-4">
@@ -166,25 +225,7 @@ export function AdminJudgePage() {
             </div>
           </section>
 
-          <section className="panel p-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">最近 24 小时失败趋势</div>
-            <div className="mt-4 flex items-end gap-2 overflow-x-auto">
-              {overview.failure_trend.map((point) => {
-                const maxCount = Math.max(...overview.failure_trend.map((item) => item.count), 1);
-                const height = point.count > 0 ? Math.max(8, Math.round((point.count / maxCount) * 84)) : 4;
-                return (
-                  <div key={point.hour} className="flex min-w-8 flex-col items-center gap-2">
-                    <div
-                      className="w-full rounded-t bg-rose-400/80"
-                      style={{ height: `${height}px` }}
-                      title={`${point.hour}: ${point.count}`}
-                    />
-                    <div className="text-[10px] text-[color:var(--theme-muted)]">{new Date(point.hour).getHours()}:00</div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <CombinedTrendPanel acceptedPoints={overview.accepted_trend} wrongAnswerPoints={overview.wrong_answer_trend} />
 
           <section className="grid gap-4 md:grid-cols-2">
             <div className="panel p-5">
@@ -218,9 +259,10 @@ export function AdminJudgePage() {
                 <button
                   className="ghost-button"
                   type="button"
-                  disabled={!selectedIds.length}
+                  disabled={!selectedIds.length || isRetryingBatch}
                   onClick={async () => {
                     try {
+                      setIsRetryingBatch(true);
                       const result = await retryFailedSubmissionsBatch({ submission_ids: selectedIds });
                       const messageParts = [];
                       if (result.queued_ids.length) {
@@ -233,10 +275,12 @@ export function AdminJudgePage() {
                       await loadOverview();
                     } catch (submitError) {
                       setError(submitError.message);
+                    } finally {
+                      setIsRetryingBatch(false);
                     }
                   }}
                 >
-                  批量重试
+                  {isRetryingBatch ? "重试中..." : "批量重试"}
                 </button>
               </div>
             </div>
@@ -261,7 +305,7 @@ export function AdminJudgePage() {
                     <div className="text-sm text-[color:var(--theme-text)]">#{submission.id}</div>
                     <div>
                       <div className="text-sm font-semibold text-[color:var(--theme-title)]">{submission.problem_title}</div>
-                      <div className="mt-1 text-xs text-[color:var(--theme-text)]">{submission.author_username} / {submission.language}</div>
+                      <div className="mt-1 text-xs text-[color:var(--theme-text)]">{submission.author_username} / {formatLanguage(submission.language)}</div>
                       {submission.last_error ? <div className="mt-2 line-clamp-2 text-xs text-[color:var(--theme-muted)]">{submission.last_error}</div> : null}
                     </div>
                     <div className="text-sm font-semibold text-rose-700 dark:text-rose-200">{submission.status}</div>
@@ -275,17 +319,21 @@ export function AdminJudgePage() {
                       <button
                         className="ghost-button"
                         type="button"
+                        disabled={retryingSubmissionId === submission.id}
                         onClick={async () => {
                           try {
+                            setRetryingSubmissionId(submission.id);
                             await retrySubmissionByAdmin(submission.id);
                             setMessage(`提交 #${submission.id} 已重新入队。`);
                             await loadOverview();
                           } catch (submitError) {
                             setError(submitError.message);
+                          } finally {
+                            setRetryingSubmissionId(null);
                           }
                         }}
                       >
-                        重试
+                        {retryingSubmissionId === submission.id ? "重试中..." : "重试"}
                       </button>
                     </div>
                   </div>

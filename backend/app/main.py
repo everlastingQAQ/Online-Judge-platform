@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.core.config import settings
+from app.middleware.rate_limit import RateLimitMiddleware
 
 
 def create_application() -> FastAPI:
@@ -18,6 +19,7 @@ def create_application() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_middleware(RateLimitMiddleware)
     app.include_router(api_router, prefix=settings.api_prefix)
     return app
 

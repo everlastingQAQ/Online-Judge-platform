@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { EmptyState } from "../components/ui/EmptyState";
@@ -6,6 +6,10 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { fetchSubmissionDetail } from "../services/submissions";
 import { formatDateTime, formatDurationMs, formatLanguage, formatMemoryKb } from "../utils/format";
+
+const SubmissionCodeViewer = lazy(() =>
+  import("../components/submission/SubmissionCodeViewer").then((module) => ({ default: module.SubmissionCodeViewer })),
+);
 
 function getPrimaryJudgeResult(judgeResults) {
   return judgeResults.find((item) => item.status !== "AC") ?? null;
@@ -141,6 +145,7 @@ export function SubmissionDetailPage() {
   }
 
   const judgeResults = submission.judge_results ?? [];
+  const codeHeight = Math.min(Math.max((submission.source_code?.split("\n").length ?? 1) * 24 + 28, 240), 512);
   return (
     <div className="grid gap-4">
       <section className="panel p-5">
@@ -163,9 +168,11 @@ export function SubmissionDetailPage() {
             <h2 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">源代码</h2>
           </div>
         </div>
-        <pre className="max-h-[32rem] overflow-auto rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-code-bg)] p-4 text-xs leading-6 text-[color:var(--theme-code-text)]">
-          {submission.source_code}
-        </pre>
+        <div className="submission-code-shell">
+          <Suspense fallback={<div className="submission-code-loading" style={{ minHeight: `${codeHeight}px` }}>源码高亮加载中...</div>}>
+            <SubmissionCodeViewer value={submission.source_code ?? ""} language={submission.language} height={codeHeight} />
+          </Suspense>
+        </div>
       </section>
 
       <section className="panel p-5">

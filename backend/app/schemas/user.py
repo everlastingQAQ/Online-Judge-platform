@@ -36,6 +36,13 @@ class UserEmailUpdate(BaseModel):
     current_password: str = Field(min_length=6, max_length=128)
 
 
+class UserUsernameUpdate(BaseModel):
+    """Payload for changing the current user's username."""
+
+    username: str = Field(min_length=3, max_length=50)
+    current_password: str = Field(min_length=6, max_length=128)
+
+
 class UserPasswordUpdate(BaseModel):
     """Payload for changing the current user's password."""
 

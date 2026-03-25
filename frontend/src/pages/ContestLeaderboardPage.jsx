@@ -131,7 +131,7 @@ export function ContestLeaderboardPage() {
                   <th className="px-4 py-3 text-right">Penalty</th>
                   {problemHeaders.map((problem) => (
                     <th key={problem.problemId} className="px-3 py-3 text-center">
-                      <div title={`${problem.title} / ${problem.slug}`}>{problem.label}</div>
+                      <div title={problem.title}>{problem.label}</div>
                     </th>
                   ))}
                 </tr>

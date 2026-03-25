@@ -55,7 +55,15 @@ export function extractApiError(error, fallbackMessage) {
     return detail.message;
   }
   if (Array.isArray(detail)) {
-    return detail.join("；");
+    const firstDetail = detail[0];
+    if (typeof firstDetail === "string") {
+      return detail.join("；");
+    }
+    if (firstDetail && typeof firstDetail === "object") {
+      const location = Array.isArray(firstDetail.loc) ? firstDetail.loc.join(" / ") : "";
+      const message = typeof firstDetail.msg === "string" ? firstDetail.msg : "请求参数不正确";
+      return location ? `${location}：${message}` : message;
+    }
   }
   return fallbackMessage;
 }

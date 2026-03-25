@@ -1,0 +1,50 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Local env files
+.env
+.env.local
+.env.*.local
+
+# Docker / local runtime
+/tmp/oj_runner/
+
+# Local data and backups
+/deploy/data/*
+!/deploy/data/.gitkeep
+/oj_problem.sql
+/test_case.tar
+/test_case.tar.gz
+/oj_backup/
+/qduoj-converted/
+/qduoj-converted-smoke/
+

@@ -13,13 +13,16 @@ from app.services.contest_service import (
     get_contest_user_solved_problem_ids,
     get_public_contest_by_id,
     is_contest_active,
+    is_contest_started,
     is_contest_frozen,
     is_contest_scoreboard_released,
     is_registered_for_contest,
+    list_contest_announcements,
     list_contest_participants,
     list_contest_submissions_for_user,
     list_public_contests,
     register_for_contest,
+    unregister_for_contest,
 )
 
 router = APIRouter(prefix="/contests", tags=["contests"])
@@ -61,6 +64,7 @@ def read_contest(
 
     registered = is_registered_for_contest(contest, current_user.id) if current_user is not None else False
     solved_problem_ids = get_contest_user_solved_problem_ids(db, contest.id, current_user.id) if current_user is not None else []
+    problems_visible = is_contest_started(contest)
 
     return ContestRead(
         id=contest.id,
@@ -75,7 +79,7 @@ def read_contest(
         created_at=contest.created_at,
         problem_count=len(contest.contest_problems),
         participant_count=len(contest.participants),
-        problems=[ProblemListItem.model_validate(item.problem) for item in contest.contest_problems],
+        problems=[ProblemListItem.model_validate(item.problem) for item in contest.contest_problems] if problems_visible else [],
         participants=[
             ContestParticipantRead(
                 user_id=participant.user_id,
@@ -83,6 +87,17 @@ def read_contest(
                 registered_at=participant.created_at,
             )
             for participant in list_contest_participants(contest)
+        ],
+        announcements=[
+            {
+                "id": item.id,
+                "title": item.title,
+                "content": item.content,
+                "is_published": item.is_published,
+                "created_at": item.created_at,
+                "updated_at": item.updated_at,
+            }
+            for item in list_contest_announcements(contest)
         ],
         is_registered=registered,
         is_frozen=is_contest_frozen(contest),
@@ -120,6 +135,24 @@ def register_contest(
     )
 
 
+@router.delete("/{contest_id}/register", status_code=status.HTTP_204_NO_CONTENT)
+def unregister_contest(
+    contest_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    """Cancel current user's contest registration before the contest starts."""
+    contest = get_public_contest_by_id(db, contest_id)
+    if contest is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
+    if is_contest_started(contest) and current_user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Contest has already started")
+
+    removed = unregister_for_contest(db, contest, current_user)
+    if not removed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Registration not found")
+
+
 @router.get("/{contest_id}/my-submissions", response_model=list[SubmissionRead])
 def read_my_contest_submissions(
     contest_id: int,
@@ -130,7 +163,7 @@ def read_my_contest_submissions(
     contest = get_public_contest_by_id(db, contest_id)
     if contest is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
-    if is_contest_active(contest) and not is_registered_for_contest(contest, current_user.id) and current_user.role != "admin":
+    if is_contest_active(contest) and not is_registered_for_contest(contest, current_user.id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Please register for the contest first")
 
     submissions = list_contest_submissions_for_user(db, contest_id, current_user.id)

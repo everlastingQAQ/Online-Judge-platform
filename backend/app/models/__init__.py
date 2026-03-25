@@ -1,6 +1,7 @@
 """ORM models exposed for metadata discovery and imports."""
 
 from app.models.contest import Contest
+from app.models.contest_announcement import ContestAnnouncement
 from app.models.contest_participant import ContestParticipant
 from app.models.contest_problem import ContestProblem
 from app.models.contest_scoreboard_snapshot import ContestScoreboardSnapshot
@@ -12,6 +13,7 @@ from app.models.user import User
 
 __all__ = [
     "Contest",
+    "ContestAnnouncement",
     "ContestParticipant",
     "ContestProblem",
     "ContestScoreboardSnapshot",

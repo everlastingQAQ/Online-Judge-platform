@@ -13,6 +13,7 @@ class ProblemBase(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     slug: str = Field(min_length=1, max_length=100)
     domjudge_problem_id: str | None = Field(default=None, max_length=100)
+    source: str | None = Field(default=None, max_length=200)
     description: str
     input_description: str
     output_description: str
@@ -30,6 +31,8 @@ class ProblemListItem(BaseModel):
     id: int
     title: str
     slug: str
+    public_id: str
+    source: str | None = None
     difficulty: DifficultyLevel
     tags: list[str] = Field(default_factory=list)
     time_limit_ms: int
@@ -44,6 +47,7 @@ class ProblemRead(ProblemBase):
     """Full public problem payload."""
 
     id: int
+    public_id: str
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -64,16 +68,16 @@ class TestCaseRead(BaseModel):
 class TestCaseCreate(BaseModel):
     """Payload used by admins to create a testcase."""
 
-    input_data: str = Field(min_length=1)
-    expected_output: str = Field(min_length=1)
+    input_data: str = ""
+    expected_output: str = ""
     is_sample: bool = False
 
 
 class TestCaseUpdate(BaseModel):
     """Payload used by admins to update a testcase."""
 
-    input_data: str = Field(min_length=1)
-    expected_output: str = Field(min_length=1)
+    input_data: str = ""
+    expected_output: str = ""
     is_sample: bool = False
 
 

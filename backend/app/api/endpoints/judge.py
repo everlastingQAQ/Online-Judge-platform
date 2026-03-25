@@ -12,9 +12,10 @@ from app.models.user import User
 from app.schemas.judge_admin import JudgeFailureSubmissionRead, JudgeOverviewResponse
 from app.services.judge_queue_service import get_queue_length, get_worker_heartbeat
 from app.services.submission_service import (
+    get_accepted_trend,
     get_failure_breakdown,
-    get_failure_trend,
     get_submission_status_counts,
+    get_wrong_answer_trend,
     list_failed_submissions,
 )
 
@@ -62,7 +63,8 @@ def read_judge_overview(
 
     counts = get_submission_status_counts(db)
     failure_breakdown = get_failure_breakdown(db)
-    failure_trend = get_failure_trend(db)
+    accepted_trend = get_accepted_trend(db)
+    wrong_answer_trend = get_wrong_answer_trend(db)
     queue_length = None
     queue_error = None
     try:
@@ -93,11 +95,13 @@ def read_judge_overview(
         can_view_failed_submissions=is_admin,
         queue_length=queue_length,
         queue_error=queue_error,
+        accepted_count=counts["accepted"],
         pending_count=counts["pending"],
         running_count=counts["running"],
         failed_count=counts["failed"],
         failure_breakdown=failure_breakdown,
-        failure_trend=failure_trend,
+        accepted_trend=accepted_trend,
+        wrong_answer_trend=wrong_answer_trend,
         runs_per_testcase=settings.judge_runs_per_testcase,
         max_retry_attempts=settings.judge_max_retry_attempts,
         worker_status=worker_status,

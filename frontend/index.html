@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,8 +10,10 @@
           const stored = window.localStorage.getItem("oj-theme");
           const theme = stored === "light" || stored === "dark" ? stored : "light";
           document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
         } catch (_) {
           document.documentElement.dataset.theme = "light";
+          document.documentElement.style.colorScheme = "light";
         }
       })();
     </script>

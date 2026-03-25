@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.user import User
 from app.schemas.auth import LoginRequest, TokenResponse
-from app.schemas.user import UserActionMessage, UserCreate, UserEmailUpdate, UserPasswordUpdate, UserRead
+from app.schemas.user import UserActionMessage, UserCreate, UserEmailUpdate, UserPasswordUpdate, UserRead, UserUsernameUpdate
 from app.services.auth_service import authenticate_user
 from app.services.user_service import (
     create_user,
@@ -18,6 +18,7 @@ from app.services.user_service import (
     get_user_by_username,
     update_user_email,
     update_user_password,
+    update_user_username,
     validate_user_password,
 )
 
@@ -75,6 +76,26 @@ def change_current_user_email(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already exists")
 
     return update_user_email(db, current_user, payload.email)
+
+
+@router.patch("/me/username", response_model=UserRead)
+def change_current_user_username(
+    payload: UserUsernameUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Change the current user's username after validating the current password."""
+    if not validate_user_password(current_user, payload.current_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
+
+    existing = get_user_by_username(db, payload.username)
+    if existing and existing.id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Username already exists")
+
+    if payload.username == current_user.username:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="New username must be different")
+
+    return update_user_username(db, current_user, payload.username)
 
 
 @router.patch("/me/password", response_model=UserActionMessage)

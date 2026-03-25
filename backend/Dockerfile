@@ -16,6 +16,7 @@ COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
 COPY scripts ./scripts
+COPY problem_packages ./problem_packages
 
 EXPOSE 8000
 

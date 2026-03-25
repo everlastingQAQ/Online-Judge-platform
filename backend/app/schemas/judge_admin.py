@@ -34,11 +34,13 @@ class JudgeOverviewResponse(BaseModel):
     can_view_failed_submissions: bool = False
     queue_length: int | None = None
     queue_error: str | None = None
+    accepted_count: int
     pending_count: int
     running_count: int
     failed_count: int
     failure_breakdown: dict[str, int]
-    failure_trend: list[dict[str, int | str]]
+    accepted_trend: list[dict[str, int | str]]
+    wrong_answer_trend: list[dict[str, int | str]]
     runs_per_testcase: int
     max_retry_attempts: int
     worker_status: str
@@ -58,4 +60,19 @@ class JudgeRetryBatchResponse(BaseModel):
     """Batch retry result summary."""
 
     queued_ids: list[int] = Field(default_factory=list)
+    rejected: list[str] = Field(default_factory=list)
+
+
+class JudgeRejudgeScopeRequest(BaseModel):
+    """Admin payload for scoped rejudge actions."""
+
+    status: JudgeStatus | None = None
+
+
+class JudgeRejudgeScopeResponse(BaseModel):
+    """Summary for one scoped rejudge operation."""
+
+    matched_count: int
+    queued_count: int
+    rejected_count: int
     rejected: list[str] = Field(default_factory=list)

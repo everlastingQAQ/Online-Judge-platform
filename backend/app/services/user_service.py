@@ -40,6 +40,15 @@ def update_user_email(db: Session, user: User, email: str) -> User:
     return user
 
 
+def update_user_username(db: Session, user: User, username: str) -> User:
+    """Update and persist the user's username."""
+    user.username = username
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 def update_user_password(db: Session, user: User, new_password: str) -> User:
     """Update and persist the user's password hash."""
     user.password_hash = get_password_hash(new_password)

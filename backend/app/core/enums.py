@@ -14,8 +14,16 @@ class DifficultyLevel(str, Enum):
 class ProgrammingLanguage(str, Enum):
     """Languages currently supported by the OJ."""
 
+    C11 = "c11"
     CPP20 = "cpp20"
+    CSHARP = "csharp"
+    GO = "go"
+    JAVA17 = "java17"
+    JAVASCRIPT = "javascript"
+    KOTLIN = "kotlin"
+    PHP = "php"
     PYTHON311 = "python311"
+    RUST = "rust"
 
 
 class JudgeStatus(str, Enum):

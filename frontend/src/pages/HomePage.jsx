@@ -1,7 +1,5 @@
 import { Link } from "react-router-dom";
 
-import { useTheme } from "../components/theme/ThemeProvider";
-
 const quickLinks = [
   {
     title: "题目库",
@@ -29,8 +27,6 @@ const featureRows = [
 ];
 
 export function HomePage() {
-  const { theme, toggleTheme } = useTheme();
-
   return (
     <div className="grid gap-8">
       <section className="home-hero">
@@ -38,32 +34,32 @@ export function HomePage() {
           <div className="home-eyebrow">Online Judge</div>
           <h1 className="home-title">题库、比赛与判题，放在一个更顺手的首页里。</h1>
           <p className="home-subtitle">
-            这套首页保留原来 OJ 的深色工作流质感，同时补上可读性更高的浅色模式。进入题库、比赛、判题监控和个人主页都在同一条路径里。
+            这套首页保留原来 OJ 的工作台质感，同时把题库、比赛、提交记录和判题监控整理进顶部栏目。主题模式、邮箱和密码维护统一收进个人主页。
           </p>
           <div className="flex flex-wrap gap-3">
             <Link className="primary-button" to="/problems">
               进入题目库
             </Link>
-            <button className="ghost-button" type="button" onClick={toggleTheme}>
-              切换到{theme === "dark" ? "浅色" : "深色"}模式
-            </button>
+            <Link className="ghost-button" to="/profile">
+              打开个人主页
+            </Link>
           </div>
         </div>
 
         <aside className="home-sidecard">
-          <div className="home-preview-label">当前模式</div>
-          <div className="home-sidecard-title">{theme === "dark" ? "深色主题" : "浅色主题"}</div>
+          <div className="home-preview-label">账户入口</div>
+          <div className="home-sidecard-title">个人主页</div>
           <p className="home-sidecard-copy">
-            深色延续原站的深底网格工作台风格；浅色则提升正文、按钮和卡片的对比度，适合白天浏览。
+            深浅模式切换、修改邮箱和修改密码现在都在个人主页里。点击右上角用户名即可进入。
           </p>
           <div className="home-sidecard-list">
             <div className="home-sidecard-item">
-              <span>题库</span>
-              <strong>分页 / 标签 / 已通过</strong>
+              <span>个人主页</span>
+              <strong>主题 / 邮箱 / 密码</strong>
             </div>
             <div className="home-sidecard-item">
-              <span>判题</span>
-              <strong>Redis + Worker + Docker</strong>
+              <span>入口</span>
+              <strong>点击右上角用户名进入</strong>
             </div>
             <div className="home-sidecard-item">
               <span>比赛</span>

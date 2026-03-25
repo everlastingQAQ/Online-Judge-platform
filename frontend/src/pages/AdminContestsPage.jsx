@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import { deleteAdminContest, fetchAdminContests } from "../services/contests";
+import { rejudgeContestSubmissions } from "../services/judge";
 import { formatContestStatus, formatDateTime } from "../utils/format";
 
 export function AdminContestsPage() {
@@ -61,7 +62,8 @@ export function AdminContestsPage() {
       ) : (
         <div className="panel p-4">
           {message ? <div className="mb-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">{message}</div> : null}
-          <div className="mb-3 grid grid-cols-[1.2fr_0.8fr_0.9fr_0.8fr_0.9fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">
+          {error ? <div className="mb-3 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-100">{error}</div> : null}
+          <div className="mb-3 grid grid-cols-[1.1fr_0.8fr_0.7fr_0.8fr_1.6fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">
             <span>比赛</span>
             <span>状态</span>
             <span>题目数</span>
@@ -73,7 +75,7 @@ export function AdminContestsPage() {
             {contests.map((contest) => (
               <div
                 key={contest.id}
-                className="grid grid-cols-[1.2fr_0.8fr_0.9fr_0.8fr_0.9fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4"
+                className="grid grid-cols-[1.1fr_0.8fr_0.7fr_0.8fr_1.6fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4"
               >
                 <div>
                   <div className="text-sm font-semibold text-[color:var(--theme-title)]">{contest.title}</div>
@@ -82,12 +84,34 @@ export function AdminContestsPage() {
                 <div className="text-sm text-[color:var(--theme-text)]">{formatContestStatus(contest.start_time, contest.end_time)}</div>
                 <div className="text-sm text-[color:var(--theme-text)]">{contest.problem_count}</div>
                 <div className="text-sm text-[color:var(--theme-text)]">{formatDateTime(contest.start_time)}</div>
-                <div className="flex justify-end gap-3">
-                  <Link className="ghost-button" to={`/admin/contests/${contest.id}`}>
+                <div className="flex flex-wrap justify-end gap-3">
+                  <Link className="ghost-button whitespace-nowrap" to={`/admin/contests/${contest.id}/problems`}>
+                    题目编排
+                  </Link>
+                  <button
+                    className="ghost-button whitespace-nowrap"
+                    onClick={async () => {
+                      const confirmed = window.confirm(`确认重判比赛「${contest.title}」的全部已完成提交吗？`);
+                      if (!confirmed) {
+                        return;
+                      }
+                      try {
+                        const result = await rejudgeContestSubmissions(contest.id);
+                        setMessage(`比赛 #${contest.id} 已加入重判：匹配 ${result.matched_count} 条，入队 ${result.queued_count} 条。`);
+                        setError("");
+                      } catch (submitError) {
+                        setError(submitError.message);
+                      }
+                    }}
+                    type="button"
+                  >
+                    重判
+                  </button>
+                  <Link className="ghost-button whitespace-nowrap" to={`/admin/contests/${contest.id}`}>
                     编辑
                   </Link>
                   <button
-                    className="ghost-button border-rose-400/30 text-rose-700 hover:bg-rose-500/10 dark:text-rose-200"
+                    className="ghost-button whitespace-nowrap border-rose-400/30 text-rose-700 hover:bg-rose-500/10 dark:text-rose-200"
                     onClick={async () => {
                       const confirmed = window.confirm(`确认删除比赛「${contest.title}」吗？`);
                       if (!confirmed) {

@@ -97,6 +97,12 @@ python scripts/create_admin.py
 python scripts/seed_demo_data.py
 ```
 
+也可以从目录题包批量导入：
+
+```bash
+python scripts/import_problem_packages.py /path/to/problem-packages --upsert
+```
+
 默认管理员账号：
 
 - 用户名：`admin`
@@ -121,6 +127,49 @@ cd /home/everlasting/Online_judge_platform
 source backend/.venv/bin/activate
 python worker/run_worker.py
 ```
+
+## 目录题包格式
+
+项目现在支持并默认使用这种题目目录格式：
+
+```text
+some-root/
+└── one-problem/
+    ├── problem.json
+    └── testcase/
+        ├── 1.in
+        ├── 1.out
+        ├── 2.in
+        └── 2.out
+```
+
+其中 `problem.json` 至少包含这些字段：
+
+- `title`
+- `description`
+- `input_description`
+- `output_description`
+- `test_case_score`
+- `time_limit`
+- `memory_limit`
+
+兼容字段：
+
+- `display_id`
+- `slug`
+- `domjudge_problem_id`
+- `difficulty`
+- `tags`
+- `samples`
+- `hint`
+
+相关脚本：
+
+- `python scripts/import_problem_packages.py /path/to/root --upsert`
+- `python scripts/export_problem_packages.py /path/to/output --clean`
+- `python scripts/convert_qduoj_dump.py /path/to/oj_problem.sql /path/to/test_case /path/to/output --clean`
+
+内置示例题也已经迁到 [problem_packages](/home/everlasting/Online_judge_platform/backend/problem_packages)。
 
 ## 关键环境变量
 
@@ -160,6 +209,8 @@ python worker/run_worker.py
 - `JUDGE_RUNNER_GID`
 - `JUDGE_RUNNER_TMPFS_SIZE_MB`
 - `JUDGE_SECCOMP_PROFILE_PATH`
+
+默认情况下，`JUDGE_RUNS_PER_TESTCASE=3`，也就是每个测试点会重复运行 3 次，并取其中最慢的一次作为该测试点耗时。
 
 ## 如何通过 /docs 验证真实判题
 

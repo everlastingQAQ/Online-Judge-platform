@@ -43,3 +43,8 @@ class Contest(Base):
         cascade="all, delete-orphan",
         order_by="ContestScoreboardSnapshot.created_at.desc()",
     )
+    announcements: Mapped[list["ContestAnnouncement"]] = relationship(
+        back_populates="contest",
+        cascade="all, delete-orphan",
+        order_by="ContestAnnouncement.created_at.desc()",
+    )

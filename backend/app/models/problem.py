@@ -26,6 +26,7 @@ class Problem(Base):
     sample_output: Mapped[str] = mapped_column(Text, nullable=False)
     difficulty: Mapped[DifficultyLevel] = mapped_column(String(20), nullable=False)
     tags_raw: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    source: Mapped[str] = mapped_column(String(200), nullable=True)
     time_limit_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     memory_limit_mb: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -40,6 +41,14 @@ class Problem(Base):
         back_populates="problem",
         cascade="all, delete-orphan",
     )
+
+    @property
+    def public_id(self) -> str:
+        """Return the preferred public-facing identifier used in URLs."""
+        candidate = (self.domjudge_problem_id or "").strip()
+        if candidate:
+            return candidate
+        return self.slug
 
     @property
     def tags(self) -> list[str]:

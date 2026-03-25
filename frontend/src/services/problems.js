@@ -30,9 +30,9 @@ export async function fetchProblems(filters = {}) {
   }
 }
 
-export async function fetchProblemDetail(problemId) {
+export async function fetchProblemDetail(problemRef) {
   try {
-    const response = await apiClient.get(`/problems/${problemId}`);
+    const response = await apiClient.get(`/problems/${encodeURIComponent(problemRef)}`);
     return response.data;
   } catch (error) {
     throw new Error(extractApiError(error, "获取题目详情失败"));

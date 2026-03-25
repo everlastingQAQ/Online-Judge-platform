@@ -8,15 +8,25 @@ const ThemeContext = createContext({
   toggleTheme: () => {},
 });
 
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+
 function readInitialTheme() {
   if (typeof window === "undefined") {
     return "light";
   }
 
+  const documentTheme = document.documentElement.dataset.theme;
+  if (documentTheme === "light" || documentTheme === "dark") {
+    return documentTheme;
+  }
+
   const stored = window.localStorage.getItem(STORAGE_KEY);
   const theme = stored === "light" || stored === "dark" ? stored : "light";
 
-  document.documentElement.dataset.theme = theme;
+  applyTheme(theme);
   return theme;
 }
 
@@ -24,7 +34,7 @@ export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(readInitialTheme);
 
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    applyTheme(theme);
     window.localStorage.setItem(STORAGE_KEY, theme);
   }, [theme]);
 

@@ -3,6 +3,7 @@ import { Navigate, createBrowserRouter } from "react-router-dom";
 import { RequireAdmin } from "../components/auth/RequireAdmin";
 import { RequireAuth } from "../components/auth/RequireAuth";
 import { AdminContestEditorPage } from "../pages/AdminContestEditorPage";
+import { AdminContestProblemsPage } from "../pages/AdminContestProblemsPage";
 import { AdminContestSnapshotPage } from "../pages/AdminContestSnapshotPage";
 import { AdminContestsPage } from "../pages/AdminContestsPage";
 import { AdminJudgePage } from "../pages/AdminJudgePage";
@@ -32,7 +33,9 @@ export const router = createBrowserRouter([
       { path: "login", element: <LoginPage /> },
       { path: "register", element: <RegisterPage /> },
       { path: "problems", element: <ProblemsPage /> },
-      { path: "problems/:id", element: <ProblemDetailPage /> },
+      { path: "contest/:contestId/problem/:problemLabel", element: <ProblemDetailPage /> },
+      { path: "problem/:problemKey", element: <ProblemDetailPage /> },
+      { path: "problems/:problemKey", element: <ProblemDetailPage /> },
       { path: "contests", element: <ContestsPage /> },
       { path: "contests/:id", element: <ContestDetailPage /> },
       { path: "contests/:id/leaderboard", element: <ContestLeaderboardPage /> },
@@ -56,6 +59,7 @@ export const router = createBrowserRouter([
           { path: "admin/contests", element: <AdminContestsPage /> },
           { path: "admin/contests/new", element: <AdminContestEditorPage /> },
           { path: "admin/contests/:id", element: <AdminContestEditorPage /> },
+          { path: "admin/contests/:id/problems", element: <AdminContestProblemsPage /> },
           { path: "admin/contests/:id/snapshots/:snapshotId", element: <AdminContestSnapshotPage /> },
           { path: "admin/judge", element: <Navigate to="/judge" replace /> },
         ],

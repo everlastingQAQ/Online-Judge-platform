@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
+import { useActionFeedback } from "../components/ui/ActionFeedbackProvider";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
 import {
@@ -13,11 +14,14 @@ import {
   updateAdminProblem,
   updateAdminTestCase,
 } from "../services/admin";
+import { canWriteProblemPackages, readTestCasesFromFileList, writeProblemPackagesToDirectory } from "../utils/problemPackages";
+import { buildProblemPath, getProblemPublicId } from "../utils/problemUrls";
 
 const emptyProblemForm = {
   title: "",
   slug: "",
   domjudge_problem_id: "",
+  source: "",
   tags: "",
   description: "",
   input_description: "",
@@ -64,14 +68,6 @@ function validateProblemForm(form) {
 }
 
 function validateTestCaseForm(form) {
-  if (!form.input_data.trim()) {
-    return "测试点输入不能为空。";
-  }
-
-  if (!form.expected_output.trim()) {
-    return "测试点期望输出不能为空。";
-  }
-
   return "";
 }
 
@@ -80,6 +76,7 @@ function mapProblemToForm(problem) {
     title: problem.title,
     slug: problem.slug,
     domjudge_problem_id: problem.domjudge_problem_id ?? "",
+    source: problem.source ?? "",
     tags: (problem.tags ?? []).join(", "),
     description: problem.description,
     input_description: problem.input_description,
@@ -92,31 +89,10 @@ function mapProblemToForm(problem) {
   };
 }
 
-function downloadJsonFile(filename, payload) {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
-function stringifyTestCases(testCases) {
-  return JSON.stringify(
-    testCases.map((item) => ({
-      input_data: item.input_data,
-      expected_output: item.expected_output,
-      is_sample: item.is_sample,
-    })),
-    null,
-    2,
-  );
-}
-
 export function AdminProblemEditorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { showFeedback } = useActionFeedback();
   const isCreateMode = id === "new" || !id;
   const [problemId, setProblemId] = useState(isCreateMode ? null : Number(id));
   const [form, setForm] = useState(emptyProblemForm);
@@ -127,8 +103,9 @@ export function AdminProblemEditorPage() {
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isAddingTestCase, setIsAddingTestCase] = useState(false);
-  const [bulkTestCaseJson, setBulkTestCaseJson] = useState("[]");
-  const [isReplacingTestCases, setIsReplacingTestCases] = useState(false);
+  const [isImportingTestCaseDirectory, setIsImportingTestCaseDirectory] = useState(false);
+  const [isExportingPackage, setIsExportingPackage] = useState(false);
+  const importTestCaseDirectoryRef = useRef(null);
 
   useEffect(() => {
     if (isCreateMode) {
@@ -144,7 +121,6 @@ export function AdminProblemEditorPage() {
           setProblemId(data.id);
           setForm(mapProblemToForm(data));
           setTestCases(data.test_cases ?? []);
-          setBulkTestCaseJson(stringifyTestCases(data.test_cases ?? []));
           setError("");
         }
       } catch (loadError) {
@@ -181,6 +157,7 @@ export function AdminProblemEditorPage() {
       const payload = {
         ...form,
         domjudge_problem_id: form.domjudge_problem_id.trim() || null,
+        source: form.source.trim() || null,
         tags: form.tags
           .split(",")
           .map((item) => item.trim())
@@ -193,14 +170,12 @@ export function AdminProblemEditorPage() {
         const updated = await updateAdminProblem(problemId, payload);
         setForm(mapProblemToForm(updated));
         setTestCases(updated.test_cases ?? []);
-        setBulkTestCaseJson(stringifyTestCases(updated.test_cases ?? []));
         setSaveMessage("题目已更新。");
       } else {
         const created = await createAdminProblem(payload);
         setProblemId(created.id);
         setForm(mapProblemToForm(created));
         setTestCases(created.test_cases ?? []);
-        setBulkTestCaseJson(stringifyTestCases(created.test_cases ?? []));
         setSaveMessage("题目已创建，可以继续维护测试点。");
         navigate(`/admin/problems/${created.id}`, { replace: true });
       }
@@ -229,7 +204,6 @@ export function AdminProblemEditorPage() {
       const created = await createAdminTestCase(problemId, newTestCase);
       const nextTestCases = [...testCases, created];
       setTestCases(nextTestCases);
-      setBulkTestCaseJson(stringifyTestCases(nextTestCases));
       setNewTestCase(emptyTestCaseForm);
       setSaveMessage("测试点已创建。");
     } catch (submitError) {
@@ -256,7 +230,6 @@ export function AdminProblemEditorPage() {
       });
       const nextTestCases = testCases.map((item) => (item.id === updated.id ? updated : item));
       setTestCases(nextTestCases);
-      setBulkTestCaseJson(stringifyTestCases(nextTestCases));
       setSaveMessage(`测试点 #${updated.id} 已更新。`);
     } catch (submitError) {
       setError(submitError.message);
@@ -274,53 +247,42 @@ export function AdminProblemEditorPage() {
       await deleteAdminTestCase(testCaseId);
       const nextTestCases = testCases.filter((item) => item.id !== testCaseId);
       setTestCases(nextTestCases);
-      setBulkTestCaseJson(stringifyTestCases(nextTestCases));
       setSaveMessage(`测试点 #${testCaseId} 已删除。`);
     } catch (submitError) {
       setError(submitError.message);
     }
   }
 
-  async function handleReplaceTestCases() {
+  async function handleImportTestCaseDirectory(event) {
     if (!problemId) {
+      return;
+    }
+    const files = event.target.files;
+    if (!files?.length) {
       return;
     }
 
     setError("");
     setSaveMessage("");
-    setIsReplacingTestCases(true);
+    setIsImportingTestCaseDirectory(true);
 
     try {
-      const parsed = JSON.parse(bulkTestCaseJson);
-      if (!Array.isArray(parsed)) {
-        throw new Error("批量测试点 JSON 必须是数组。");
-      }
-
-      for (const [index, item] of parsed.entries()) {
-        const validationMessage = validateTestCaseForm({
-          input_data: item?.input_data ?? "",
-          expected_output: item?.expected_output ?? "",
-          is_sample: Boolean(item?.is_sample),
-        });
-        if (validationMessage) {
-          throw new Error(`第 ${index + 1} 个测试点：${validationMessage}`);
-        }
-      }
-
+      const parsed = await readTestCasesFromFileList(files, {
+        sampleInput: form.sample_input,
+        sampleOutput: form.sample_output,
+      });
       const replaced = await replaceAdminTestCases(problemId, {
-        items: parsed.map((item) => ({
-          input_data: item.input_data,
-          expected_output: item.expected_output,
-          is_sample: Boolean(item.is_sample),
-        })),
+        items: parsed,
       });
       setTestCases(replaced);
-      setBulkTestCaseJson(stringifyTestCases(replaced));
-      setSaveMessage(`已批量更新 ${replaced.length} 个测试点。`);
+      setSaveMessage(`已从目录导入并替换 ${replaced.length} 个测试点。`);
+      showFeedback(`已导入 ${replaced.length} 个测试点。`, { tone: "success" });
     } catch (submitError) {
       setError(submitError.message);
+      showFeedback(submitError.message, { tone: "error", duration: 2200 });
     } finally {
-      setIsReplacingTestCases(false);
+      event.target.value = "";
+      setIsImportingTestCaseDirectory(false);
     }
   }
 
@@ -345,18 +307,33 @@ export function AdminProblemEditorPage() {
                 <button
                   className="ghost-button"
                   onClick={async () => {
+                    if (!canWriteProblemPackages()) {
+                      const nextError = "当前浏览器不支持直接写目录，请使用 Chrome 或 Edge 导出题包。";
+                      setError(nextError);
+                      showFeedback(nextError, { tone: "error", duration: 2200 });
+                      return;
+                    }
+
+                    setIsExportingPackage(true);
                     try {
                       const payload = await exportAdminProblem(problemId);
-                      downloadJsonFile(`${payload.slug || `problem-${problemId}`}.json`, payload);
-                      setSaveMessage(`题目 #${problemId} 已导出。`);
+                      const outputName = await writeProblemPackagesToDirectory(
+                        [payload],
+                        payload.slug ? `oj-problem-package-${payload.slug}` : `oj-problem-package-${problemId}`,
+                      );
+                      setSaveMessage(`题目 #${problemId} 已导出到目录：${outputName}`);
                       setError("");
+                      showFeedback("单题题包已写入所选目录。", { tone: "success" });
                     } catch (submitError) {
                       setError(submitError.message);
+                      showFeedback(submitError.message, { tone: "error", duration: 2200 });
+                    } finally {
+                      setIsExportingPackage(false);
                     }
                   }}
                   type="button"
                 >
-                  导出题目
+                  {isExportingPackage ? "导出中..." : "导出题包"}
                 </button>
               ) : null}
               <Link className="ghost-button" to="/admin/problems">
@@ -385,6 +362,16 @@ export function AdminProblemEditorPage() {
                 placeholder="可选，留空时回退为 slug"
                 value={form.domjudge_problem_id}
                 onChange={(event) => setForm((current) => ({ ...current, domjudge_problem_id: event.target.value }))}
+              />
+            </label>
+
+            <label className="grid gap-2">
+              <span className="text-sm text-[color:var(--theme-text)]">来源</span>
+              <input
+                className="input-field"
+                placeholder="例如：蓝桥杯、AcWing、洛谷、校内专题"
+                value={form.source}
+                onChange={(event) => setForm((current) => ({ ...current, source: event.target.value }))}
               />
             </label>
 
@@ -465,7 +452,7 @@ export function AdminProblemEditorPage() {
               {isSaving ? "保存中..." : problemId ? "保存题目" : "创建题目"}
             </button>
             {problemId ? (
-              <Link className="ghost-button" to={`/problems/${problemId}`}>
+              <Link className="ghost-button" to={buildProblemPath({ id: problemId, domjudge_problem_id: form.domjudge_problem_id, slug: form.slug })}>
                 预览题目页
               </Link>
             ) : null}
@@ -476,7 +463,7 @@ export function AdminProblemEditorPage() {
           <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Preview</div>
           <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">{form.title.trim() || "未命名题目"}</h2>
           <div className="mt-3 flex flex-wrap gap-3 text-sm text-[color:var(--theme-text)]">
-            <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">/{form.slug || "slug"}</span>
+            <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">/problem/{getProblemPublicId(form) || "public-id"}</span>
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">{form.difficulty}</span>
             {(form.tags || "")
               .split(",")
@@ -488,6 +475,7 @@ export function AdminProblemEditorPage() {
                   #{tag}
                 </span>
               ))}
+            {form.source.trim() ? <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">来源：{form.source.trim()}</span> : null}
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">{form.time_limit_ms} ms</span>
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">{form.memory_limit_mb} MB</span>
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">{testCases.length} 个测试点</span>
@@ -579,26 +567,33 @@ export function AdminProblemEditorPage() {
             <div className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-5">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-[color:var(--theme-title)]">批量编辑测试点</div>
-                  <div className="mt-1 text-xs text-[color:var(--theme-muted)]">使用 JSON 数组批量替换当前测试点，适合快速粘贴和调整。</div>
+                  <div className="text-sm font-semibold text-[color:var(--theme-title)]">导入 testcase 目录</div>
+                  <div className="mt-1 text-xs text-[color:var(--theme-muted)]">直接选择 `testcase` 目录，按 `.in / .out` 文件名成对替换当前测试点。样例点会按当前题目的样例输入输出自动标记。</div>
                 </div>
-                <button
-                  className="ghost-button"
-                  type="button"
-                  onClick={() => setBulkTestCaseJson(stringifyTestCases(testCases))}
-                >
-                  从当前测试点生成
-                </button>
+                <input
+                  ref={importTestCaseDirectoryRef}
+                  className="hidden"
+                  type="file"
+                  multiple
+                  webkitdirectory=""
+                  directory=""
+                  onChange={handleImportTestCaseDirectory}
+                />
               </div>
-              <textarea
-                className="input-field min-h-56 resize-y font-mono text-xs"
-                value={bulkTestCaseJson}
-                onChange={(event) => setBulkTestCaseJson(event.target.value)}
-              />
-              <div className="mt-3 flex gap-3">
-                <button className="primary-button" type="button" disabled={isReplacingTestCases} onClick={handleReplaceTestCases}>
-                  {isReplacingTestCases ? "应用中..." : "批量应用"}
-                </button>
+              <div className="grid gap-3">
+                <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-4 py-4 text-sm text-[color:var(--theme-text)]">
+                  当前将按文件名排序导入，例如 `1.in / 1.out`、`2.in / 2.out`。导入后会直接替换现有全部测试点。
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    className="primary-button"
+                    type="button"
+                    disabled={isImportingTestCaseDirectory}
+                    onClick={() => importTestCaseDirectoryRef.current?.click()}
+                  >
+                    {isImportingTestCaseDirectory ? "导入中..." : "选择 testcase 目录"}
+                  </button>
+                </div>
               </div>
             </div>
 

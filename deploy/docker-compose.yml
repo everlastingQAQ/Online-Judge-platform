@@ -54,6 +54,7 @@ services:
       - ../backend/.env.compose.example
     environment:
       JUDGE_DOCKER_BINARY: /usr/bin/docker
+      WORKER_CONCURRENCY: 6
     depends_on:
       db:
         condition: service_healthy

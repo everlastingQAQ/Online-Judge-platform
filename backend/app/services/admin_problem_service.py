@@ -4,7 +4,10 @@ import json
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.models.contest_problem import ContestProblem
+from app.models.judge_result import JudgeResult
 from app.models.problem import Problem
+from app.models.submission import Submission
 from app.models.test_case import TestCase
 from app.schemas.problem import ProblemCreate, ProblemUpdate, TestCaseCreate, TestCaseUpdate
 
@@ -22,6 +25,13 @@ def _normalize_tags(tags: list[str]) -> list[str]:
         seen.add(lowered)
         normalized.append(lowered)
     return normalized
+
+
+def _normalize_source(source: str | None) -> str | None:
+    if source is None:
+        return None
+    normalized = source.strip()
+    return normalized or None
 
 
 def list_admin_problems(db: Session) -> list[Problem]:
@@ -43,6 +53,7 @@ def get_admin_problem_by_id(db: Session, problem_id: int) -> Problem | None:
 def create_problem(db: Session, payload: ProblemCreate) -> Problem:
     """Create a new problem."""
     data = payload.model_dump(exclude={"tags"})
+    data["source"] = _normalize_source(data.get("source"))
     problem = Problem(**data, tags_raw=json.dumps(_normalize_tags(payload.tags), ensure_ascii=True))
     db.add(problem)
     db.commit()
@@ -53,7 +64,7 @@ def create_problem(db: Session, payload: ProblemCreate) -> Problem:
 def update_problem(db: Session, problem: Problem, payload: ProblemUpdate) -> Problem:
     """Update an existing problem."""
     for field, value in payload.model_dump(exclude={"tags"}).items():
-        setattr(problem, field, value)
+        setattr(problem, field, _normalize_source(value) if field == "source" else value)
     problem.tags_raw = json.dumps(_normalize_tags(payload.tags), ensure_ascii=True)
 
     db.commit()
@@ -98,14 +109,21 @@ def delete_test_case(db: Session, test_case: TestCase) -> None:
 
 def delete_problem(db: Session, problem: Problem) -> None:
     """Delete one problem and cascade its child records."""
+    submission_ids = select(Submission.id).where(Submission.problem_id == problem.id)
+    db.execute(delete(JudgeResult).where(JudgeResult.submission_id.in_(submission_ids)))
+    db.execute(delete(Submission).where(Submission.problem_id == problem.id))
+    db.execute(delete(ContestProblem).where(ContestProblem.problem_id == problem.id))
+    db.execute(delete(TestCase).where(TestCase.problem_id == problem.id))
     db.delete(problem)
     db.commit()
 
 
 def create_problem_with_test_cases(db: Session, payload, test_cases: list[TestCaseCreate]) -> Problem:
     """Create one problem and its ordered testcases in a single transaction."""
+    data = payload.model_dump(exclude={"tags"})
+    data["source"] = _normalize_source(data.get("source"))
     problem = Problem(
-        **payload.model_dump(exclude={"tags"}),
+        **data,
         tags_raw=json.dumps(_normalize_tags(payload.tags), ensure_ascii=True),
     )
     db.add(problem)
