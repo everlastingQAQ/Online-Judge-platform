@@ -1,0 +1,226 @@
+# Ubuntu 部署说明
+
+这份文档面向学校 Ubuntu 服务器，包含：
+
+- 一键安装 Docker 环境
+- 一键拉起 OJ
+- 可选切换到 Judge0
+- 迁移旧数据后的恢复路径
+
+## 1. 适用环境
+
+- Ubuntu 22.04 或 24.04
+- 具有 `sudo` 权限的账号
+- 可访问 Docker 官方镜像仓库
+
+推荐先用 `docker` 判题部署，等业务和数据稳定后，再切到 `judge0`。
+
+## 2. 一键安装并部署
+
+在仓库根目录执行：
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh
+```
+
+如果你希望“安装环境 + 拉起服务 + 恢复数据”一次完成，可以直接用总脚本：
+
+```bash
+sudo bash deploy/full_deploy_with_data.sh --sql-backup /path/to/oj_demo.sql
+```
+
+默认行为：
+
+- 安装 Docker Engine / Docker Compose Plugin
+- 启动 PostgreSQL / Redis / backend / worker / frontend
+- 默认使用 `docker` 判题
+- 默认把上传资源目录挂载到 `/srv/oj/public_upload`
+- 创建或更新管理员账号
+
+默认管理员账号：
+
+- 用户名：`admin`
+- 密码：`admin123456`
+
+部署完成后默认访问：
+
+- 前端：`http://服务器IP:5173`
+- 后端文档：`http://服务器IP:8003/docs`
+
+## 3. 常用参数
+
+### 指定管理员账号
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh \
+  --admin-username schooladmin \
+  --admin-email admin@school.edu.cn \
+  --admin-password 'change-this-password'
+```
+
+### 指定上传资源宿主机目录
+
+如果你已经有旧图片目录，例如 `/home/acm/oj_backup/public/upload`：
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh \
+  --public-upload-dir /home/acm/oj_backup/public/upload
+```
+
+### 直接部署 Judge0
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh --judge-backend judge0
+```
+
+说明：
+
+- Judge0 对宿主机内核和 cgroup 环境更敏感
+- 建议先在 Ubuntu 上验证一条简单提交，再决定是否长期使用
+
+## 4. 服务管理
+
+进入部署目录：
+
+```bash
+cd deploy
+```
+
+启动：
+
+```bash
+docker compose up -d
+```
+
+重建：
+
+```bash
+docker compose up --build -d
+```
+
+停止：
+
+```bash
+docker compose down
+```
+
+查看状态：
+
+```bash
+docker compose ps
+```
+
+查看日志：
+
+```bash
+docker compose logs backend --tail=100
+docker compose logs worker --tail=100
+docker compose logs frontend --tail=100
+```
+
+如果使用 Judge0，再看：
+
+```bash
+docker compose logs judge0-server --tail=100
+docker compose logs judge0-worker --tail=100
+```
+
+## 5. 恢复旧数据
+
+### 恢复数据库
+
+如果你已经有旧库 SQL，例如 `oj_problem.sql` 或完整备份：
+
+```bash
+docker compose exec -T db psql -U oj_demo_user -d oj_demo < /path/to/backup.sql
+```
+
+也可以直接用恢复脚本：
+
+```bash
+bash deploy/restore_data.sh --sql-backup /path/to/backup.sql
+```
+
+### 先备份再迁移
+
+源机器上可以直接执行：
+
+```bash
+bash deploy/backup_data.sh /path/to/backup-root --upload-dir /path/to/upload
+```
+
+它会导出：
+
+- 当前 PostgreSQL 数据库
+- 题面图片目录归档
+- 可选的 `oj_problem.sql`
+- 可选的 `test_case/` 归档
+
+### 恢复测试点
+
+如果你有 `test_case.tar.gz`，先解压到目标目录，再导入或转换。
+
+当前项目正式题目数据在数据库，不是直接从宿主机测试点目录读取。  
+如果你是从 QingdaoU OJ 迁移，请先用已有脚本转换：
+
+```bash
+cd backend
+python scripts/convert_qduoj_dump.py /path/to/oj_problem.sql /path/to/test_case /tmp/qduoj-converted --clean
+python scripts/import_problem_packages.py /tmp/qduoj-converted --upsert
+```
+
+等价的一键脚本写法：
+
+```bash
+bash deploy/restore_data.sh \
+  --qduoj-sql /path/to/oj_problem.sql \
+  --qduoj-testcase /path/to/test_case
+```
+
+### 恢复题面图片
+
+如果旧图片目录已经在宿主机：
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh --public-upload-dir /path/to/upload
+```
+
+然后如果数据库题面里还是旧地址，再执行：
+
+```bash
+cd backend
+python scripts/rewrite_problem_image_urls.py
+python scripts/replace_missing_problem_images.py
+```
+
+等价的一键脚本写法：
+
+```bash
+bash deploy/restore_data.sh \
+  --upload-dir /path/to/upload \
+  --rewrite-images \
+  --replace-missing-images
+```
+
+## 6. 切换判题后端
+
+### 切回 Docker 判题
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh --judge-backend docker
+```
+
+### 切换到 Judge0
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh --judge-backend judge0
+```
+
+如果切到 Judge0 后简单提交仍然报 sandbox 初始化失败，优先检查宿主机内核 / cgroup 兼容性，而不是业务代码。
+
+## 7. 建议上线前补做
+
+- 修改管理员默认密码
+- 修改 `backend/.env.compose.example` 里的 JWT secret
+- 准备数据库和题目数据定期备份
+- 配置反向代理，把 5173/8003 收到域名后面

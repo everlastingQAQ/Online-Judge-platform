@@ -1,4 +1,72 @@
 services:
+  judge0-init:
+    image: judge0/judge0:latest
+    container_name: oj-judge0-init
+    restart: "no"
+    command:
+      - sh
+      - -lc
+      - >
+        /usr/local/ruby-2.7.0/bin/bundle exec rails db:create db:migrate || true
+    env_file:
+      - ./judge0.conf
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    depends_on:
+      judge0-db:
+        condition: service_started
+      judge0-redis:
+        condition: service_started
+
+  judge0-server:
+    image: judge0/judge0:latest
+    container_name: oj-judge0-server
+    restart: unless-stopped
+    env_file:
+      - ./judge0.conf
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    privileged: true
+    depends_on:
+      judge0-init:
+        condition: service_completed_successfully
+    ports:
+      - "2358:2358"
+
+  judge0-worker:
+    image: judge0/judge0:latest
+    container_name: oj-judge0-worker
+    restart: unless-stopped
+    command: ["./scripts/workers"]
+    env_file:
+      - ./judge0.conf
+    volumes:
+      - ./judge0.conf:/judge0.conf:ro
+    privileged: true
+    depends_on:
+      judge0-init:
+        condition: service_completed_successfully
+
+  judge0-db:
+    image: postgres:16.2
+    container_name: oj-judge0-db
+    restart: unless-stopped
+    env_file:
+      - ./judge0.conf
+    volumes:
+      - judge0_postgres_data:/var/lib/postgresql/data
+
+  judge0-redis:
+    image: redis:7.2.4
+    container_name: oj-judge0-redis
+    restart: unless-stopped
+    env_file:
+      - ./judge0.conf
+    command:
+      - bash
+      - -c
+      - docker-entrypoint.sh --appendonly no --requirepass "$$REDIS_PASSWORD"
+
   db:
     image: postgres:16
     container_name: oj-demo-db
@@ -35,6 +103,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+    volumes:
+      - ${PUBLIC_UPLOAD_HOST_DIR:-/srv/oj/public_upload}:/app/public_upload:ro
     working_dir: /app
     command: >
       sh -c "alembic upgrade head &&
@@ -81,3 +151,4 @@ services:
 
 volumes:
   postgres_data:
+  judge0_postgres_data:
