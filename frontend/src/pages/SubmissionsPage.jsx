@@ -5,6 +5,7 @@ import { SubmissionRow } from "../components/submission/SubmissionRow";
 import { useActionFeedback } from "../components/ui/ActionFeedbackProvider";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { Pagination } from "../components/ui/Pagination";
 import { SelectField } from "../components/ui/SelectField";
 import { useAuth } from "../hooks/useAuth";
 import { fetchMySubmissions, fetchSubmissions } from "../services/submissions";
@@ -45,6 +46,8 @@ const defaultPage = {
   total_pages: 1,
 };
 
+const problemFilterPageSize = 60;
+
 export function SubmissionsPage() {
   const { user } = useAuth();
   const { showFeedback } = useActionFeedback();
@@ -56,7 +59,8 @@ export function SubmissionsPage() {
   const problemFilter = searchParams.get("problem_id") ?? "";
   const contestFilter = searchParams.get("contest_id") ?? "";
   const problemTitleFilter = searchParams.get("problem_title") ?? "";
-  const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+  const requestedPage = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+  const page = requestedPage;
   const [submissionPage, setSubmissionPage] = useState(defaultPage);
   const [problems, setProblems] = useState([]);
   const [contests, setContests] = useState([]);
@@ -65,6 +69,25 @@ export function SubmissionsPage() {
 
   useEffect(() => {
     let cancelled = false;
+
+    async function fetchAllProblemsForFilter() {
+      const firstPage = await fetchProblems({ page: 1, page_size: problemFilterPageSize });
+      const totalPages = firstPage?.total_pages ?? 1;
+      if (totalPages <= 1) {
+        return firstPage;
+      }
+
+      const remainingPages = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, index) =>
+          fetchProblems({ page: index + 2, page_size: problemFilterPageSize }),
+        ),
+      );
+
+      return {
+        ...firstPage,
+        items: [firstPage.items ?? [], ...remainingPages.map((pageData) => pageData.items ?? [])].flat(),
+      };
+    }
 
     async function loadSubmissions() {
       try {
@@ -78,7 +101,7 @@ export function SubmissionsPage() {
         };
         const [data, problemsData, contestsData] = await Promise.all([
           scope === "mine" ? fetchMySubmissions(filters) : fetchSubmissions(filters),
-          fetchProblems({ page_size: 200 }),
+          fetchAllProblemsForFilter(),
           fetchContests(),
         ]);
         if (!cancelled) {
@@ -151,6 +174,8 @@ export function SubmissionsPage() {
   const currentProblem = problems.find((problem) => String(problem.id) === String(problemFilter));
   const currentContest = contests.find((contest) => String(contest.id) === String(contestFilter));
   const scopedProblemTitle = currentProblem?.title ?? problemTitleFilter;
+  const visibleTotalPages = submissionPage.total_pages || 1;
+  const visibleTotalRecords = submissionPage.total || 0;
   const pageDescription = problemFilter
     ? `当前展示${scopedProblemTitle ? `「${scopedProblemTitle}」` : "该题"}的提交记录，可继续叠加状态、语言和比赛来源筛选。`
     : "按 OJ 表格方式查看全站提交，或切换为只看我的提交。";
@@ -222,7 +247,7 @@ export function SubmissionsPage() {
           <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">搜索</span>
           <input
             className="input-field"
-            placeholder="按提交号、题目标题、Slug 或作者搜索"
+            placeholder="按提交号、题目标题或作者搜索"
             value={queryFilter}
             onChange={(event) => updateFilter("q", event.target.value)}
           />
@@ -270,27 +295,19 @@ export function SubmissionsPage() {
       ) : (
         <div className="panel overflow-hidden p-0">
           <div className="flex items-center justify-between border-b border-[color:var(--theme-panel-border)] px-4 py-3 text-xs text-[color:var(--theme-text-muted)]">
-            <span>共 {submissionPage.total} 条记录</span>
-            <span>第 {submissionPage.page} / {submissionPage.total_pages} 页</span>
+            <span>共 {visibleTotalRecords} 条记录</span>
+            <span>第 {Math.min(submissionPage.page, visibleTotalPages)} / {visibleTotalPages} 页</span>
           </div>
 
-          <div
-            className={[
-              "grid border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]",
-              scope === "all"
-                ? "grid-cols-[110px_180px_minmax(220px,1.3fr)_190px_130px_110px_110px_170px_120px]"
-                : "grid-cols-[110px_minmax(220px,1.4fr)_190px_130px_110px_110px_170px_120px]",
-            ].join(" ")}
-          >
+          <div className="grid grid-cols-[110px_180px_minmax(220px,1.3fr)_190px_130px_110px_110px_170px] border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-4 py-3 text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">
             <span>#</span>
-            {scope === "all" ? <span>Author</span> : null}
+            <span>Author</span>
             <span>Problem</span>
             <span>Lang</span>
             <span>Verdict</span>
             <span>Time</span>
             <span>Memory</span>
             <span>Sent</span>
-            <span className="text-right">详情</span>
           </div>
 
           <div className="grid">
@@ -302,37 +319,21 @@ export function SubmissionsPage() {
                   languageLabel: formatLanguage(submission.language),
                   createdAtLabel: formatDateTime(submission.created_at),
                 }}
-                showAuthor={scope === "all"}
+                showAuthor
                 canOpen={submission.user_id === user?.id}
               />
             ))}
           </div>
 
-          <div className="flex items-center justify-between border-t border-[color:var(--theme-panel-border)] px-4 py-3">
-            <button
-              className="ghost-button"
-              type="button"
-              disabled={submissionPage.page <= 1}
-              onClick={() => {
-                updatePage(submissionPage.page - 1);
-                showFeedback(`已切换到第 ${submissionPage.page - 1} 页。`, { tone: "info" });
-              }}
-            >
-              上一页
-            </button>
-            <div className="text-sm text-[color:var(--theme-text-muted)]">每页 {submissionPage.page_size} 条</div>
-            <button
-              className="ghost-button"
-              type="button"
-              disabled={submissionPage.page >= submissionPage.total_pages}
-              onClick={() => {
-                updatePage(submissionPage.page + 1);
-                showFeedback(`已切换到第 ${submissionPage.page + 1} 页。`, { tone: "info" });
-              }}
-            >
-              下一页
-            </button>
-          </div>
+          <Pagination
+            className="border-t border-[color:var(--theme-panel-border)] px-4 py-3"
+            currentPage={submissionPage.page}
+            totalPages={visibleTotalPages}
+            onPageChange={(nextPage) => {
+              updatePage(nextPage);
+              showFeedback(`已切换到第 ${nextPage} 页。`, { tone: "info" });
+            }}
+          />
         </div>
       )}
     </div>

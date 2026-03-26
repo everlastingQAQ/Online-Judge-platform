@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useActionFeedback } from "../ui/ActionFeedbackProvider";
+import { AvatarBadge } from "../user/AvatarBadge";
 import { useAuth } from "../../hooks/useAuth";
-import { updateMyEmail, updateMyPassword, updateMyUsername } from "../../services/auth";
+import { updateMyAvatar, updateMyEmail, updateMyPassword, uploadMyAvatar } from "../../services/auth";
 import { clearAuthSession, getAccessToken, persistAuthSession } from "../../services/authStorage";
 import { useTheme } from "../theme/ThemeProvider";
+import { resolveAvatarName } from "../../utils/avatars";
 
 const themeOptions = [
   { id: "light", label: "浅色模式", description: "更适合白天浏览，正文和卡片层级更清楚。" },
@@ -17,10 +19,6 @@ export function ProfileSettingsSections() {
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
   const { showFeedback } = useActionFeedback();
-  const [usernameForm, setUsernameForm] = useState({
-    username: user?.username ?? "",
-    current_password: "",
-  });
   const [emailForm, setEmailForm] = useState({
     email: user?.email ?? "",
     current_password: "",
@@ -30,21 +28,18 @@ export function ProfileSettingsSections() {
     new_password: "",
     confirm_password: "",
   });
+  const [avatarFileName, setAvatarFileName] = useState("");
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const avatarInputRef = useRef(null);
 
   if (!user) {
     return null;
   }
 
   return (
-    <section className="panel p-8">
-      <div className="mb-6">
-        <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Settings</div>
-        <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">账户设置</h2>
-        <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">主题、用户名、邮箱和密码都集中在个人主页里维护。</p>
-      </div>
-
+    <>
       {message ? (
         <div className="mb-4 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-200">
           {message}
@@ -57,9 +52,91 @@ export function ProfileSettingsSections() {
       ) : null}
 
       <div className="grid gap-6">
+        <section id="avatar" className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
+          <div className="mb-5">
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-accent-soft)]">Avatar</div>
+            <h3 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">修改头像</h3>
+          </div>
+          <div className="mb-5 flex items-center gap-4">
+            <AvatarBadge avatarKey={user.avatar_key} username={user.username} size={72} className="rounded-3xl" />
+          </div>
+          <div className="md:max-w-xl">
+            <input
+              ref={avatarInputRef}
+              className="hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={async (event) => {
+                const file = event.target.files?.[0] ?? null;
+                setMessage("");
+                setError("");
+                if (!file) {
+                  setAvatarFileName("");
+                  return;
+                }
+                setAvatarFileName(file.name);
+                setIsUploadingAvatar(true);
+                try {
+                  const nextUser = await uploadMyAvatar(file);
+                  persistAuthSession(getAccessToken(), nextUser);
+                  setAvatarFileName("");
+                  setMessage("头像已更新。");
+                  showFeedback("头像已更新。", { tone: "success" });
+                } catch (submitError) {
+                  setError(submitError.message);
+                  showFeedback(submitError.message, { tone: "error", duration: 2200 });
+                } finally {
+                  setIsUploadingAvatar(false);
+                  if (avatarInputRef.current) {
+                    avatarInputRef.current.value = "";
+                  }
+                }
+              }}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-3.5 py-4 text-left transition hover:bg-[color:var(--theme-hover-bg)]"
+                type="button"
+                disabled={isUploadingAvatar}
+                onClick={() => avatarInputRef.current?.click()}
+              >
+                <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-accent-soft)]">上传头像</div>
+                <div className="mt-1.5 text-sm font-semibold text-[color:var(--theme-title)]">
+                  {isUploadingAvatar ? "上传中..." : avatarFileName || "选择图片文件"}
+                </div>
+              </button>
+              <button
+                className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-3.5 py-4 text-left transition hover:bg-[color:var(--theme-hover-bg)]"
+                type="button"
+                disabled={isUploadingAvatar}
+                onClick={async () => {
+                  setMessage("");
+                  setError("");
+                  try {
+                    const nextUser = await updateMyAvatar({ avatar_key: user.username });
+                    persistAuthSession(getAccessToken(), nextUser);
+                    setAvatarFileName("");
+                    if (avatarInputRef.current) {
+                      avatarInputRef.current.value = "";
+                    }
+                    setMessage("已恢复默认头像。");
+                    showFeedback("已恢复默认头像。", { tone: "success" });
+                  } catch (submitError) {
+                    setError(submitError.message);
+                    showFeedback(submitError.message, { tone: "error", duration: 2200 });
+                  }
+                }}
+              >
+                <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-accent-soft)]">默认头像</div>
+                <div className="mt-1.5 text-sm font-semibold text-[color:var(--theme-title)]">恢复默认头像</div>
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
           <div className="mb-5">
-            <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-accent-soft)]">Theme</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-accent-soft)]">Theme</div>
             <h3 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">界面主题</h3>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
@@ -100,62 +177,10 @@ export function ProfileSettingsSections() {
           </div>
         </section>
 
-        <div className="grid gap-6 xl:grid-cols-2">
+        <div className="grid gap-6">
           <section className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
             <div className="mb-4">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-accent-soft)]">Account</div>
-              <h3 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">修改用户名</h3>
-            </div>
-            <form
-              className="grid gap-4"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setMessage("");
-                setError("");
-                try {
-                  const nextUser = await updateMyUsername(usernameForm);
-                  persistAuthSession(getAccessToken(), nextUser);
-                  setUsernameForm({
-                    username: nextUser.username,
-                    current_password: "",
-                  });
-                  setMessage("用户名已更新。");
-                  showFeedback("用户名已更新。", { tone: "success" });
-                } catch (submitError) {
-                  setError(submitError.message);
-                  showFeedback(submitError.message, { tone: "error", duration: 2200 });
-                }
-              }}
-            >
-              <label className="grid gap-2">
-                <span className="text-sm text-[color:var(--theme-text)]">新用户名</span>
-                <input
-                  className="input-field"
-                  type="text"
-                  minLength={3}
-                  maxLength={50}
-                  value={usernameForm.username}
-                  onChange={(event) => setUsernameForm((current) => ({ ...current, username: event.target.value }))}
-                />
-              </label>
-              <label className="grid gap-2">
-                <span className="text-sm text-[color:var(--theme-text)]">当前密码</span>
-                <input
-                  className="input-field"
-                  type="password"
-                  value={usernameForm.current_password}
-                  onChange={(event) => setUsernameForm((current) => ({ ...current, current_password: event.target.value }))}
-                />
-              </label>
-              <div>
-                <button className="primary-button" type="submit">保存用户名</button>
-              </div>
-            </form>
-          </section>
-
-          <section className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
-            <div className="mb-4">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-accent-soft)]">Account</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-accent-soft)]">Account</div>
               <h3 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">修改邮箱</h3>
             </div>
             <form
@@ -201,10 +226,10 @@ export function ProfileSettingsSections() {
           </section>
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid gap-6">
           <section className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
             <div className="mb-4">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-accent-soft)]">Security</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-accent-soft)]">Security</div>
               <h3 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">修改密码</h3>
             </div>
             <form
@@ -266,7 +291,7 @@ export function ProfileSettingsSections() {
 
           <section className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
             <div className="mb-4">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-accent-soft)]">Session</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-accent-soft)]">Session</div>
               <h3 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">退出登录</h3>
             </div>
             <button
@@ -283,6 +308,6 @@ export function ProfileSettingsSections() {
           </section>
         </div>
       </div>
-    </section>
+    </>
   );
 }

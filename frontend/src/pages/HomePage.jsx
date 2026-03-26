@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 
 const quickLinks = [
   {
     title: "题目库",
-    copy: "按难度、标签和通过状态找题，直接进入日常刷题路径。",
+    copy: "查看所有题目，可通过所搜名称或标签来查找",
     to: "/problems",
     cta: "开始找题",
   },
@@ -15,87 +16,55 @@ const quickLinks = [
   },
   {
     title: "判题监控",
-    copy: "所有人都可以查看判题概览，管理员还能追踪失败提交。",
+    copy: "查看判题状态",
     to: "/judge",
     cta: "打开监控",
   },
 ];
 
-const featureRows = [
-  ["本地用户、题库、比赛和排行榜管理", "Redis 队列 + worker + Docker 沙箱真实判题"],
-  ["题库标签筛选、分页和已通过状态", "比赛榜单、封榜、揭榜和历史快照"],
-];
-
 export function HomePage() {
+  const { isAuthenticated } = useAuth();
+
   return (
     <div className="grid gap-8">
-      <section className="home-hero">
+      <section className={["home-hero", isAuthenticated ? "home-hero-single" : ""].filter(Boolean).join(" ")}>
         <div className="home-hero-copy">
-          <div className="home-eyebrow">Online Judge</div>
-          <h1 className="home-title">题库、比赛与判题，放在一个更顺手的首页里。</h1>
-          <p className="home-subtitle">
-            这套首页保留原来 OJ 的工作台质感，同时把题库、比赛、提交记录和判题监控整理进顶部栏目。主题模式、邮箱和密码维护统一收进个人主页。
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Link className="primary-button" to="/problems">
-              进入题目库
-            </Link>
-            <Link className="ghost-button" to="/profile">
-              打开个人主页
-            </Link>
-          </div>
+          <div className="home-eyebrow">WUSTACM OJ</div>
+          <h1 className={["home-title", isAuthenticated ? "home-title-inline" : ""].filter(Boolean).join(" ")}>
+            <span className="home-title-main">欢迎来到 WUSTACM OnlineJudge</span>
+          </h1>
         </div>
 
-        <aside className="home-sidecard">
-          <div className="home-preview-label">账户入口</div>
-          <div className="home-sidecard-title">个人主页</div>
-          <p className="home-sidecard-copy">
-            深浅模式切换、修改邮箱和修改密码现在都在个人主页里。点击右上角用户名即可进入。
-          </p>
-          <div className="home-sidecard-list">
-            <div className="home-sidecard-item">
-              <span>个人主页</span>
-              <strong>主题 / 邮箱 / 密码</strong>
+        {!isAuthenticated ? (
+          <aside className="home-sidecard">
+            <div className="home-preview-label">账户入口</div>
+            <div className="home-sidecard-title">登录 / 注册</div>
+            <p className="home-sidecard-copy">登录后可以查看个人主页、提交记录，并参加比赛。</p>
+            <div className="home-sidecard-list">
+              <Link className="primary-button w-full justify-center" to="/login">
+                登录
+              </Link>
+              <Link className="ghost-button w-full justify-center" to="/register">
+                注册
+              </Link>
             </div>
-            <div className="home-sidecard-item">
-              <span>入口</span>
-              <strong>点击右上角用户名进入</strong>
-            </div>
-            <div className="home-sidecard-item">
-              <span>比赛</span>
-              <strong>报名 / 榜单 / 封榜</strong>
-            </div>
-            <div className="home-sidecard-item">
-              <span>监控</span>
-              <strong>所有人可看概览</strong>
-            </div>
-          </div>
-        </aside>
+          </aside>
+        ) : null}
       </section>
 
       <section className="home-link-grid">
         {quickLinks.map((item) => (
           <article key={item.to} className="home-link-card">
-            <div className="home-preview-label">Quick Link</div>
-            <h2 className="mt-4 text-2xl font-semibold text-[color:var(--theme-title)]">{item.title}</h2>
-            <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text-muted)]">{item.copy}</p>
+            <div>
+              <div className="home-preview-label">Quick Link</div>
+              <h2 className="mt-4 text-2xl font-semibold text-[color:var(--theme-title)]">{item.title}</h2>
+              <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text-muted)]">{item.copy}</p>
+            </div>
             <Link className="ghost-button mt-6 w-fit" to={item.to}>
               {item.cta}
             </Link>
           </article>
         ))}
-      </section>
-
-      <section className="home-feature-panel">
-        <div className="home-eyebrow">What Is Included</div>
-        <div className="home-feature-grid">
-          {featureRows.flat().map((item) => (
-            <div key={item} className="home-feature-item">
-              <div className="home-feature-dot" />
-              <span>{item}</span>
-            </div>
-          ))}
-        </div>
       </section>
     </div>
   );

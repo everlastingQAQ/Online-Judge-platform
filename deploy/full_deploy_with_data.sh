@@ -14,6 +14,7 @@ QDUOJ_TESTCASE=""
 IMPORT_ROOT=""
 REWRITE_IMAGES=0
 REPLACE_MISSING_IMAGES=0
+DEDUPE_PROBLEMS=0
 
 usage() {
   cat <<'EOF'
@@ -32,6 +33,7 @@ Options:
   --import-root PATH
   --rewrite-images
   --replace-missing-images
+  --dedupe-problems
   -h, --help
 EOF
 }
@@ -49,6 +51,7 @@ while [[ $# -gt 0 ]]; do
     --import-root) IMPORT_ROOT="$2"; shift 2 ;;
     --rewrite-images) REWRITE_IMAGES=1; shift ;;
     --replace-missing-images) REPLACE_MISSING_IMAGES=1; shift ;;
+    --dedupe-problems) DEDUPE_PROBLEMS=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
   esac
@@ -86,6 +89,9 @@ fi
 if [[ "${REPLACE_MISSING_IMAGES}" -eq 1 ]]; then
   RESTORE_CMD+=(--replace-missing-images)
 fi
+if [[ "${DEDUPE_PROBLEMS}" -eq 1 ]]; then
+  RESTORE_CMD+=(--dedupe-problems)
+fi
 
 "${INSTALL_CMD[@]}"
 "${RESTORE_CMD[@]}"
@@ -98,4 +104,3 @@ Frontend: http://127.0.0.1:5173
 Backend API: http://127.0.0.1:8003/docs
 Judge backend: ${JUDGE_BACKEND}
 EOF
-

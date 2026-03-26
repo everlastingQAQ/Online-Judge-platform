@@ -3,11 +3,12 @@
 import json
 
 from sqlalchemy import Select, false, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.enums import DifficultyLevel, JudgeStatus
 from app.models.problem import Problem
 from app.models.submission import Submission
+from app.schemas.problem import ProblemRead, ProblemSampleRead
 
 
 def list_problems(
@@ -93,10 +94,14 @@ def get_problem_by_public_ref(db: Session, problem_ref: str) -> Problem | None:
     if not normalized:
         return None
 
-    statement = select(Problem).where(
-        or_(
-            func.lower(Problem.domjudge_problem_id) == normalized.lower(),
-            func.lower(Problem.slug) == normalized.lower(),
+    statement = (
+        select(Problem)
+        .options(selectinload(Problem.test_cases))
+        .where(
+            or_(
+                func.lower(Problem.domjudge_problem_id) == normalized.lower(),
+                func.lower(Problem.slug) == normalized.lower(),
+            )
         )
     )
     problem = db.scalar(statement)
@@ -104,6 +109,26 @@ def get_problem_by_public_ref(db: Session, problem_ref: str) -> Problem | None:
         return problem
 
     if normalized.isdigit():
-        return db.get(Problem, int(normalized))
+        return db.scalar(
+            select(Problem).options(selectinload(Problem.test_cases)).where(Problem.id == int(normalized))
+        )
 
     return None
+
+
+def build_problem_read(problem: Problem) -> ProblemRead:
+    """Build a public problem payload with all visible sample pairs."""
+    sample_cases = sorted(
+        (test_case for test_case in problem.test_cases if test_case.is_sample),
+        key=lambda item: item.id,
+    )
+    samples = [
+        ProblemSampleRead(input=test_case.input_data, output=test_case.expected_output)
+        for test_case in sample_cases
+    ]
+    if not samples:
+        samples = [ProblemSampleRead(input=problem.sample_input, output=problem.sample_output)]
+
+    payload = ProblemRead.model_validate(problem).model_dump()
+    payload["samples"] = [sample.model_dump() for sample in samples]
+    return ProblemRead.model_validate(payload)

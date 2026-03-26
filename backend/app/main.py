@@ -1,7 +1,10 @@
 """FastAPI application entrypoint."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import settings
@@ -20,6 +23,14 @@ def create_application() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_middleware(RateLimitMiddleware)
+    if settings.public_upload_dir:
+        upload_dir = Path(settings.public_upload_dir)
+        if upload_dir.is_dir():
+            app.mount(
+                settings.public_upload_url_prefix.rstrip("/") or "/public/upload",
+                StaticFiles(directory=upload_dir),
+                name="public_upload",
+            )
     app.include_router(api_router, prefix=settings.api_prefix)
     return app
 

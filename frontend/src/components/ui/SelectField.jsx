@@ -57,7 +57,10 @@ export function SelectField({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((current) => !current)}
       >
-        <span className="truncate">{currentLabel}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          {selectedOption?.tone ? <span className={["select-field-dot", `select-field-dot-${selectedOption.tone}`].join(" ")} aria-hidden="true" /> : null}
+          <span className="truncate">{currentLabel}</span>
+        </span>
         <svg className={["select-field-chevron", isOpen ? "select-field-chevron-open" : ""].join(" ")} viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -76,7 +79,10 @@ export function SelectField({
                 aria-selected={isActive}
                 onClick={() => handleSelect(option.value)}
               >
-                <span className="truncate">{option.label}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  {option.tone ? <span className={["select-field-dot", `select-field-dot-${option.tone}`].join(" ")} aria-hidden="true" /> : null}
+                  <span className="truncate">{option.label}</span>
+                </span>
               </button>
             );
           })}

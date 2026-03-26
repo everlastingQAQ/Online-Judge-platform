@@ -3,6 +3,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -26,6 +27,7 @@ from app.schemas.problem import ProblemListItem
 from app.services.contest_service import (
     create_contest,
     create_contest_announcement,
+    delete_contest,
     delete_contest_announcement,
     get_contest_by_id,
     get_contest_announcement_by_id,
@@ -43,6 +45,12 @@ from app.services.contest_service import (
 )
 
 router = APIRouter(prefix="/admin/contests", tags=["admin-contests"])
+
+
+class ContestBulkDeletePayload(BaseModel):
+    """Bulk delete payload for contests."""
+
+    ids: list[int] = Field(default_factory=list)
 
 
 def _load_problems_for_payload(db: Session, problem_ids: list[int]) -> list[Problem]:
@@ -394,6 +402,27 @@ def delete_admin_contest(
     if contest is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
 
-    db.delete(contest)
-    db.commit()
+    delete_contest(db, contest)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/bulk-delete")
+def bulk_delete_admin_contests(
+    payload: ContestBulkDeletePayload,
+    _: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """Delete many contests."""
+    ids = [contest_id for contest_id in dict.fromkeys(payload.ids) if contest_id > 0]
+    if not ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="未选择比赛")
+
+    deleted_ids: list[int] = []
+    for contest_id in ids:
+        contest = get_contest_by_id(db, contest_id)
+        if contest is None:
+            continue
+        delete_contest(db, contest)
+        deleted_ids.append(contest_id)
+
+    return {"deleted_ids": deleted_ids, "deleted_count": len(deleted_ids)}

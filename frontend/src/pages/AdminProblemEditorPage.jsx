@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import renderMathInElement from "katex/contrib/auto-render";
+import "katex/dist/katex.min.css";
 
 import { useActionFeedback } from "../components/ui/ActionFeedbackProvider";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -8,13 +10,14 @@ import {
   createAdminProblem,
   createAdminTestCase,
   deleteAdminTestCase,
-  exportAdminProblem,
+  downloadAdminProblemPackage,
   fetchAdminProblemDetail,
   replaceAdminTestCases,
   updateAdminProblem,
   updateAdminTestCase,
 } from "../services/admin";
-import { canWriteProblemPackages, readTestCasesFromFileList, writeProblemPackagesToDirectory } from "../utils/problemPackages";
+import { triggerBlobDownload } from "../utils/download";
+import { readTestCasesFromFileList, writeProblemPackagesToDirectory } from "../utils/problemPackages";
 import { buildProblemPath, getProblemPublicId } from "../utils/problemUrls";
 
 const emptyProblemForm = {
@@ -71,6 +74,44 @@ function validateTestCaseForm(form) {
   return "";
 }
 
+function decodeHtmlEntities(value) {
+  if (typeof window === "undefined" || typeof DOMParser === "undefined") {
+    return String(value ?? "");
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(`<!doctype html><body>${value}`, "text/html");
+  return doc.body.textContent ?? "";
+}
+
+function htmlToEditableText(value) {
+  const source = String(value ?? "");
+  if (!looksLikeHtml(source)) {
+    return source;
+  }
+
+  const normalized = source
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/p>\s*<p[^>]*>/gi, "\n\n")
+    .replace(/<p[^>]*>/gi, "")
+    .replace(/<\/p>/gi, "")
+    .replace(/<hr\s*\/?>/gi, "\n\n---\n\n")
+    .replace(/<h([1-6])[^>]*>/gi, "\n\n")
+    .replace(/<\/h[1-6]>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "\n- ")
+    .replace(/<\/li>/gi, "")
+    .replace(/<(ul|ol)[^>]*>/gi, "\n")
+    .replace(/<\/(ul|ol)>/gi, "\n")
+    .replace(/<div[^>]*>/gi, "\n")
+    .replace(/<\/div>/gi, "")
+    .replace(/<[^>]+>/g, "");
+
+  return decodeHtmlEntities(normalized)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function mapProblemToForm(problem) {
   return {
     title: problem.title,
@@ -78,15 +119,47 @@ function mapProblemToForm(problem) {
     domjudge_problem_id: problem.domjudge_problem_id ?? "",
     source: problem.source ?? "",
     tags: (problem.tags ?? []).join(", "),
-    description: problem.description,
-    input_description: problem.input_description,
-    output_description: problem.output_description,
+    description: htmlToEditableText(problem.description),
+    input_description: htmlToEditableText(problem.input_description),
+    output_description: htmlToEditableText(problem.output_description),
     sample_input: problem.sample_input,
     sample_output: problem.sample_output,
     difficulty: problem.difficulty,
     time_limit_ms: problem.time_limit_ms,
     memory_limit_mb: problem.memory_limit_mb,
   };
+}
+
+function looksLikeHtml(value) {
+  return /<[a-zA-Z/][^>]*>/.test(String(value ?? ""));
+}
+
+function ProblemPreviewBlock({ content, placeholder }) {
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!containerRef.current) {
+      return;
+    }
+
+    renderMathInElement(containerRef.current, {
+      throwOnError: false,
+      delimiters: [
+        { left: "$$", right: "$$", display: true },
+        { left: "\\[", right: "\\]", display: true },
+        { left: "$", right: "$", display: false },
+        { left: "\\(", right: "\\)", display: false },
+      ],
+      ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+    });
+  }, [content]);
+
+  const normalized = content?.trim() ? content : placeholder;
+  if (looksLikeHtml(normalized)) {
+    return <div ref={containerRef} className="problem-statement-content" dangerouslySetInnerHTML={{ __html: normalized }} />;
+  }
+
+  return <div ref={containerRef} className="problem-statement-content whitespace-pre-wrap">{normalized}</div>;
 }
 
 export function AdminProblemEditorPage() {
@@ -303,27 +376,20 @@ export function AdminProblemEditorPage() {
           description="先补最小管理员维护闭环：题面、限制、DOMjudge 映射和测试点都在这里管理。"
           actions={
             <div className="flex flex-wrap gap-3">
+              <Link className="ghost-button" to="/admin/problems/batch">
+                批量处理题目
+              </Link>
               {problemId ? (
                 <button
                   className="ghost-button"
                   onClick={async () => {
-                    if (!canWriteProblemPackages()) {
-                      const nextError = "当前浏览器不支持直接写目录，请使用 Chrome 或 Edge 导出题包。";
-                      setError(nextError);
-                      showFeedback(nextError, { tone: "error", duration: 2200 });
-                      return;
-                    }
-
                     setIsExportingPackage(true);
                     try {
-                      const payload = await exportAdminProblem(problemId);
-                      const outputName = await writeProblemPackagesToDirectory(
-                        [payload],
-                        payload.slug ? `oj-problem-package-${payload.slug}` : `oj-problem-package-${problemId}`,
-                      );
-                      setSaveMessage(`题目 #${problemId} 已导出到目录：${outputName}`);
+                      const { blob, filename } = await downloadAdminProblemPackage(problemId);
+                      triggerBlobDownload(blob, filename);
+                      setSaveMessage(`题目 #${problemId} 已下载：${filename}`);
+                      showFeedback("单题题包已下载为 zip 文件。", { tone: "success" });
                       setError("");
-                      showFeedback("单题题包已写入所选目录。", { tone: "success" });
                     } catch (submitError) {
                       setError(submitError.message);
                       showFeedback(submitError.message, { tone: "error", duration: 2200 });
@@ -460,7 +526,7 @@ export function AdminProblemEditorPage() {
         </form>
 
         <div className="mt-6 rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] p-6">
-          <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Preview</div>
+          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Preview</div>
           <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">{form.title.trim() || "未命名题目"}</h2>
           <div className="mt-3 flex flex-wrap gap-3 text-sm text-[color:var(--theme-text)]">
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">/problem/{getProblemPublicId(form) || "public-id"}</span>
@@ -484,10 +550,20 @@ export function AdminProblemEditorPage() {
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-4">
               <div className="mb-2 text-xs uppercase tracking-[0.22em] text-[color:var(--theme-muted)]">题面预览</div>
-              <p className="text-sm leading-6 text-[color:var(--theme-text)] whitespace-pre-wrap">{form.description || "题目描述将在这里预览。"}</p>
+              <ProblemPreviewBlock content={form.description} placeholder="题目描述将在这里预览。" />
             </div>
             <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-4">
-              <div className="mb-2 text-xs uppercase tracking-[0.22em] text-[color:var(--theme-muted)]">样例预览</div>
+              <div className="mb-2 text-xs uppercase tracking-[0.22em] text-[color:var(--theme-muted)]">输入输出预览</div>
+              <div className="mb-4 grid gap-4">
+                <div>
+                  <div className="mb-2 text-xs uppercase tracking-[0.18em] text-[color:var(--theme-muted)]">输入描述</div>
+                  <ProblemPreviewBlock content={form.input_description} placeholder="输入描述将在这里预览。" />
+                </div>
+                <div>
+                  <div className="mb-2 text-xs uppercase tracking-[0.18em] text-[color:var(--theme-muted)]">输出描述</div>
+                  <ProblemPreviewBlock content={form.output_description} placeholder="输出描述将在这里预览。" />
+                </div>
+              </div>
               <div className="grid gap-3 text-sm text-[color:var(--theme-text)]">
                 <div>
                   <div className="mb-1 text-[color:var(--theme-muted)]">输入</div>
@@ -505,7 +581,7 @@ export function AdminProblemEditorPage() {
 
       <aside className="panel p-8">
         <div className="mb-6">
-          <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Test Cases</div>
+          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Test Cases</div>
           <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">测试点管理</h2>
           <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
             题目创建后即可在这里维护测试点。为了先跑通闭环，这里采用最直接的表单管理方式。

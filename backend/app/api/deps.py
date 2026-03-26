@@ -6,6 +6,7 @@ from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.roles import is_admin_user
 from app.core.security import decode_access_token
 from app.db.session import SessionLocal
 from app.models.user import User
@@ -51,7 +52,7 @@ def get_current_user(
 
 def get_current_admin_user(current_user: User = Depends(get_current_user)) -> User:
     """Require the current user to be an admin."""
-    if current_user.role != "admin":
+    if not is_admin_user(current_user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Admin access required",

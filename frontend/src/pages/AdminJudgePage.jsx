@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
+import { Pagination } from "../components/ui/Pagination";
 import { SelectField } from "../components/ui/SelectField";
 import { fetchJudgeOverview, retryFailedSubmissionsBatch, retrySubmissionByAdmin } from "../services/judge";
 import { formatDateTime, formatLanguage } from "../utils/format";
@@ -93,7 +94,7 @@ function CombinedTrendPanel({ acceptedPoints, wrongAnswerPoints }) {
         </div>
       ) : (
         <div className="mt-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-4 py-5 text-sm text-[color:var(--theme-text-muted)]">
-          最近 24 小时还没有提交，图表已收起到紧凑状态。
+          最近 24 小时还没有提交
         </div>
       )}
     </section>
@@ -101,10 +102,12 @@ function CombinedTrendPanel({ acceptedPoints, wrongAnswerPoints }) {
 }
 
 export function AdminJudgePage() {
+  const failedPageSize = 50;
   const { user } = useAuth();
   const [overview, setOverview] = useState(null);
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
+  const [failedPage, setFailedPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRetryingBatch, setIsRetryingBatch] = useState(false);
@@ -133,8 +136,24 @@ export function AdminJudgePage() {
     () => (overview?.recent_failed_submissions ?? []).map((submission) => submission.id),
     [overview],
   );
+  const failedSubmissionTotalPages = Math.max(1, Math.ceil((overview?.recent_failed_submissions?.length ?? 0) / failedPageSize));
+  const paginatedFailedSubmissions = useMemo(() => {
+    const items = overview?.recent_failed_submissions ?? [];
+    const start = (failedPage - 1) * failedPageSize;
+    return items.slice(start, start + failedPageSize);
+  }, [failedPage, overview]);
   const isAllSelected = failedSubmissionIds.length > 0 && failedSubmissionIds.every((submissionId) => selectedIds.includes(submissionId));
   const canViewFailedSubmissions = Boolean(overview?.can_view_failed_submissions);
+
+  useEffect(() => {
+    setFailedPage(1);
+  }, [statusFilter, overview?.recent_failed_submissions?.length]);
+
+  useEffect(() => {
+    if (failedPage > failedSubmissionTotalPages) {
+      setFailedPage(failedSubmissionTotalPages);
+    }
+  }, [failedPage, failedSubmissionTotalPages]);
 
   function toggleSelection(submissionId) {
     setSelectedIds((current) =>
@@ -185,8 +204,8 @@ export function AdminJudgePage() {
           <section className="grid gap-4 md:grid-cols-6">
             {[
               { label: "Judge Backend", value: overview.judge_backend },
-              { label: "Queue", value: overview.queue_length ?? "--" },
               { label: "AC", value: overview.accepted_count },
+              { label: "Queue", value: overview.queue_length ?? "--" },
               { label: "Pending", value: overview.pending_count },
               { label: "Running", value: overview.running_count },
               { label: "Failed", value: overview.failed_count },
@@ -226,17 +245,6 @@ export function AdminJudgePage() {
           </section>
 
           <CombinedTrendPanel acceptedPoints={overview.accepted_trend} wrongAnswerPoints={overview.wrong_answer_trend} />
-
-          <section className="grid gap-4 md:grid-cols-2">
-            <div className="panel p-5">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Sampling</div>
-              <div className="mt-3 text-sm text-[color:var(--theme-text)]">每个测试点重复执行 {overview.runs_per_testcase} 次，耗时取稳定中位值，内存取峰值。</div>
-            </div>
-            <div className="panel p-5">
-              <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Retry Policy</div>
-              <div className="mt-3 text-sm text-[color:var(--theme-text)]">基础设施错误最多自动重试 {overview.max_retry_attempts} 次。页面时间：{formatDateTime(overview.updated_at)}</div>
-            </div>
-          </section>
 
           {canViewFailedSubmissions ? (
           <section className="panel p-4">
@@ -287,6 +295,16 @@ export function AdminJudgePage() {
 
             {overview.recent_failed_submissions.length ? (
               <div className="grid gap-3">
+                <div className="flex items-center justify-between px-5 text-sm text-[color:var(--theme-text)]">
+                  <span>第 {failedPage} / {failedSubmissionTotalPages} 页</span>
+                  <span>
+                    当前显示 {(failedPage - 1) * failedPageSize + 1}
+                    {" - "}
+                    {Math.min(failedPage * failedPageSize, overview.recent_failed_submissions.length)}
+                    {" / "}
+                    {overview.recent_failed_submissions.length}
+                  </span>
+                </div>
                 <div className="grid grid-cols-[52px_0.6fr_1.3fr_0.8fr_0.8fr_0.8fr_1fr_1.2fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">
                   <span />
                   <span>#</span>
@@ -297,7 +315,7 @@ export function AdminJudgePage() {
                   <span>时间</span>
                   <span className="text-right">操作</span>
                 </div>
-                {overview.recent_failed_submissions.map((submission) => (
+                {paginatedFailedSubmissions.map((submission) => (
                   <div key={submission.id} className="grid grid-cols-[52px_0.6fr_1.3fr_0.8fr_0.8fr_0.8fr_1fr_1.2fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4">
                     <label className="flex justify-center">
                       <input type="checkbox" checked={selectedIds.includes(submission.id)} onChange={() => toggleSelection(submission.id)} />
@@ -338,6 +356,11 @@ export function AdminJudgePage() {
                     </div>
                   </div>
                 ))}
+                {failedSubmissionTotalPages > 1 ? (
+                  <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-5 py-4">
+                    <Pagination currentPage={failedPage} totalPages={failedSubmissionTotalPages} onPageChange={setFailedPage} />
+                  </div>
+                ) : null}
               </div>
             ) : (
               <EmptyState title="暂无失败提交" description="最近失败的提交会展示在这里，方便管理员排查和重试。" />

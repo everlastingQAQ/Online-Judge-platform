@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, get_optional_current_user
 from app.core.config import settings
 from app.core.enums import JudgeStatus
+from app.core.roles import is_admin_user
 from app.models.user import User
 from app.schemas.judge_admin import JudgeFailureSubmissionRead, JudgeOverviewResponse
 from app.services.judge_queue_service import get_queue_length, get_worker_heartbeat
@@ -59,7 +60,7 @@ def read_judge_overview(
     db: Session = Depends(get_db),
 ) -> JudgeOverviewResponse:
     """Return public judge overview and admin-only failed submissions."""
-    is_admin = current_user is not None and current_user.role == "admin"
+    is_admin = is_admin_user(current_user)
 
     counts = get_submission_status_counts(db)
     failure_breakdown = get_failure_breakdown(db)

@@ -36,8 +36,10 @@ def sample_user(db_session: Session) -> User:
         id=1,
         username="alice",
         email="alice@example.com",
+        avatar_key="Notch",
         password_hash="hash",
         role="user",
+        is_super_admin=False,
         is_active=True,
     )
     db_session.add(user)
@@ -51,8 +53,27 @@ def admin_user(db_session: Session) -> User:
         id=2,
         username="admin",
         email="admin@example.com",
+        avatar_key="Dream",
         password_hash="hash",
         role="admin",
+        is_super_admin=False,
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    return user
+
+
+@pytest.fixture
+def super_admin_user(db_session: Session) -> User:
+    user = User(
+        id=3,
+        username="superadmin",
+        email="superadmin@example.com",
+        avatar_key="Steve",
+        password_hash="hash",
+        role="admin",
+        is_super_admin=True,
         is_active=True,
     )
     db_session.add(user)

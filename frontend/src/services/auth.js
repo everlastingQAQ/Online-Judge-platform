@@ -36,20 +36,31 @@ export async function updateMyEmail(payload) {
   }
 }
 
-export async function updateMyUsername(payload) {
-  try {
-    const response = await apiClient.patch("/auth/me/username", payload);
-    return response.data;
-  } catch (error) {
-    throw new Error(extractApiError(error, "修改用户名失败"));
-  }
-}
-
 export async function updateMyPassword(payload) {
   try {
     const response = await apiClient.patch("/auth/me/password", payload);
     return response.data;
   } catch (error) {
     throw new Error(extractApiError(error, "修改密码失败"));
+  }
+}
+
+export async function updateMyAvatar(payload) {
+  try {
+    const response = await apiClient.patch("/auth/me/avatar", payload);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "更新头像失败"));
+  }
+}
+
+export async function uploadMyAvatar(file) {
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await apiClient.post("/auth/me/avatar/upload", formData);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "上传头像失败"));
   }
 }

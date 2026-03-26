@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { EmptyState } from "../components/ui/EmptyState";
+import { Pagination } from "../components/ui/Pagination";
 import { PageHeader } from "../components/ui/PageHeader";
 import { fetchAdminProblems } from "../services/admin";
 import {
@@ -473,7 +474,7 @@ export function AdminContestEditorPage() {
         <div className="panel p-8">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Contest Problems</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Contest Problems</div>
               <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">题目编排</h2>
               <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
                 {contestId
@@ -632,24 +633,7 @@ export function AdminContestEditorPage() {
                     {" / "}
                     {filteredProblems.length}
                   </div>
-                  <div className="flex gap-3">
-                    <button
-                      className="ghost-button"
-                      type="button"
-                      disabled={problemPage <= 1}
-                      onClick={() => setProblemPage((current) => Math.max(1, current - 1))}
-                    >
-                      上一页
-                    </button>
-                    <button
-                      className="ghost-button"
-                      type="button"
-                      disabled={problemPage >= totalProblemPages}
-                      onClick={() => setProblemPage((current) => Math.min(totalProblemPages, current + 1))}
-                    >
-                      下一页
-                    </button>
-                  </div>
+                  <Pagination currentPage={problemPage} totalPages={totalProblemPages} onPageChange={setProblemPage} />
                 </div>
               ) : null}
             </>
@@ -659,7 +643,7 @@ export function AdminContestEditorPage() {
         {contestId ? (
           <div className="panel p-8">
             <div className="mb-5">
-              <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Announcements</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Announcements</div>
               <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">比赛公告</h2>
               <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
                 公告会展示在比赛详情页。可以先保存草稿，再决定是否公开。
@@ -815,7 +799,7 @@ export function AdminContestEditorPage() {
           <div className="panel p-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Participants</div>
+                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Participants</div>
                 <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">报名名单</h2>
                 <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
                   当前比赛已报名 {participants.length} 人，可直接导出 JSON 归档。
@@ -857,7 +841,7 @@ export function AdminContestEditorPage() {
           <div className="panel p-8">
             <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Leaderboard</div>
+                <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Leaderboard</div>
                 <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">当前排行榜</h2>
                 <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
                   这里直接预览当前比赛榜单。未发布的比赛也能在管理页查看，发布后可跳转到公开排行榜。
@@ -923,7 +907,7 @@ export function AdminContestEditorPage() {
                         <th className="px-4 py-3 text-right">Solved</th>
                         <th className="px-4 py-3 text-right">Penalty</th>
                         {leaderboardProblemHeaders.map((problem) => (
-                          <th key={problem.problemId} className="px-3 py-3 text-center">
+                          <th key={problem.problemId} className="border-l border-[color:var(--theme-panel-border)] px-3 py-3 text-center">
                             <div title={problem.title}>{problem.label}</div>
                           </th>
                         ))}
@@ -940,7 +924,7 @@ export function AdminContestEditorPage() {
                           <td className="px-4 py-4 text-right font-semibold text-[color:var(--theme-title)]">{entry.solved_count}</td>
                           <td className="px-4 py-4 text-right font-semibold text-[color:var(--theme-title)]">{entry.penalty_minutes}</td>
                           {entry.problems.map((problem) => (
-                            <td key={problem.problem_id} className="px-3 py-4 align-middle">
+                            <td key={problem.problem_id} className="border-l border-[color:var(--theme-panel-border)] px-3 py-4 align-middle">
                               {renderProblemCell(problem)}
                             </td>
                           ))}
@@ -957,7 +941,7 @@ export function AdminContestEditorPage() {
         {contestId ? (
           <div className="panel p-8">
             <div className="mb-5">
-              <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Snapshots</div>
+              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Snapshots</div>
               <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">历史榜单快照</h2>
               <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
                 每次揭榜都会固化一份当时的完整榜单，可在这里下载归档。

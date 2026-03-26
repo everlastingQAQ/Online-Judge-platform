@@ -11,7 +11,7 @@ export function LoginPage() {
   const searchParams = new URLSearchParams(location.search);
   const sessionExpired = searchParams.get("expired") === "1";
   const redirectTarget = searchParams.get("from") || location.state?.from || "/problems";
-  const [form, setForm] = useState({ username: "", password: "" });
+  const [form, setForm] = useState({ login: "", password: "" });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -35,8 +35,7 @@ export function LoginPage() {
     <div className="mx-auto max-w-2xl">
       <PageHeader
         eyebrow="Auth"
-        title="登录演示账号"
-        description="使用现有 backend 的 JWT 登录接口，登录后会把 token 保存到本地浏览器存储中。"
+        title="登录"
       />
 
       <form className="panel p-8" onSubmit={handleSubmit}>
@@ -48,12 +47,13 @@ export function LoginPage() {
           ) : null}
 
           <label className="grid gap-2">
-            <span className="text-sm text-slate-300">用户名</span>
+            <span className="text-sm text-slate-300">用户名或邮箱</span>
             <input
               className="input-field"
-              placeholder="请输入用户名"
-              value={form.username}
-              onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
+              type="text"
+              placeholder="请输入用户名或邮箱"
+              value={form.login}
+              onChange={(event) => setForm((current) => ({ ...current, login: event.target.value }))}
             />
           </label>
 

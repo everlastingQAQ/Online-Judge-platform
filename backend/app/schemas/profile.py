@@ -3,7 +3,7 @@
 from datetime import date, datetime
 
 from pydantic import BaseModel
-from app.schemas.user import UserRead
+from app.schemas.user import PublicUserRead, UserRead
 
 
 class ProfileSummary(BaseModel):
@@ -37,6 +37,15 @@ class ProfileResponse(BaseModel):
     """Personal homepage payload for the authenticated user."""
 
     user: UserRead
+    summary: ProfileSummary
+    activity_summary: ActivitySummary
+    activity_days: list[ActivityDay]
+
+
+class PublicProfileResponse(BaseModel):
+    """Public profile payload safe to expose to other users."""
+
+    user: PublicUserRead
     summary: ProfileSummary
     activity_summary: ActivitySummary
     activity_days: list[ActivityDay]

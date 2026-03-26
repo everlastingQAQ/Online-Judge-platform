@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { EmptyState } from "../components/ui/EmptyState";
+import { Pagination } from "../components/ui/Pagination";
 import { PageHeader } from "../components/ui/PageHeader";
 import { fetchAdminProblems } from "../services/admin";
 import { fetchAdminContestDetail, updateAdminContest } from "../services/contests";
@@ -283,24 +284,7 @@ export function AdminContestProblemsPage() {
               {" / "}
               {filteredProblems.length}
             </div>
-            <div className="flex gap-3">
-              <button
-                className="ghost-button"
-                type="button"
-                disabled={problemPage <= 1}
-                onClick={() => setProblemPage((current) => Math.max(1, current - 1))}
-              >
-                上一页
-              </button>
-              <button
-                className="ghost-button"
-                type="button"
-                disabled={problemPage >= totalProblemPages}
-                onClick={() => setProblemPage((current) => Math.min(totalProblemPages, current + 1))}
-              >
-                下一页
-              </button>
-            </div>
+            <Pagination currentPage={problemPage} totalPages={totalProblemPages} onPageChange={setProblemPage} />
           </div>
         ) : null}
       </section>

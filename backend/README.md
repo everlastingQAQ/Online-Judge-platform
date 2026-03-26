@@ -107,6 +107,7 @@ python scripts/import_problem_packages.py /path/to/problem-packages --upsert
 
 - 用户名：`admin`
 - 密码：`admin123456`
+- 身份：`管理员（super 管理员）`
 
 7. 启动 API：
 

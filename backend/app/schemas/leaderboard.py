@@ -15,6 +15,7 @@ class LeaderboardEntry(BaseModel):
     accepted_submission_count: int
     total_submission_count: int
     acceptance_rate: float
+    recent_30d_submission_count: int
     first_accepted_at: datetime | None
     last_submission_at: datetime | None
 

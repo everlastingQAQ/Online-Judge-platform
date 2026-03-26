@@ -164,7 +164,7 @@ export function SubmissionDetailPage() {
       <section className="panel p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Source</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-accent-soft)]">Source</div>
             <h2 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">源代码</h2>
           </div>
         </div>
@@ -177,7 +177,7 @@ export function SubmissionDetailPage() {
 
       <section className="panel p-5">
         <div className="mb-4">
-          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Judge Results</div>
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-accent-soft)]">Judge Results</div>
           <h2 className="mt-2 text-xl font-semibold text-[color:var(--theme-title)]">测试点结果</h2>
         </div>
         {judgeResults.length === 0 ? (

@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { buildProblemPath } from "../../utils/problemUrls";
 
-export function ProblemCard({ problem, displayNumber }) {
+export function ProblemCard({ problem }) {
   return (
     <Link
       to={buildProblemPath(problem)}
@@ -12,7 +12,7 @@ export function ProblemCard({ problem, displayNumber }) {
       ].join(" ")}
     >
       <div className="mb-4 flex items-center justify-between gap-4">
-        <div className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Problem #{displayNumber ?? problem.id}</div>
+        <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-muted)]">{problem.public_id ?? problem.domjudge_problem_id ?? problem.slug ?? problem.id}</div>
         <div className="flex items-center gap-2">
           {problem.is_solved ? (
             <div className="rounded-full border border-emerald-500/45 bg-emerald-500/12 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-200">

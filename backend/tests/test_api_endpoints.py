@@ -1,24 +1,36 @@
 from __future__ import annotations
 
+import asyncio
+from io import BytesIO
 from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
+from PIL import Image
 
+from app.api.endpoints import admin_users as admin_users_endpoint
 from app.api.endpoints import admin_judge as admin_judge_endpoint
+from app.api.endpoints import blogs as blogs_endpoint
 from app.api.endpoints import judge as judge_endpoint
-from app.api.endpoints.auth import change_current_user_username
+from app.api.endpoints import problem_discussion as problem_discussion_endpoint
+from app.api.endpoints.auth import change_current_user_avatar, upload_current_user_avatar
 from app.api.endpoints.contests import read_contest, unregister_contest
 from app.api.endpoints.problems import read_problems
+from app.core.config import settings
 from app.core.enums import JudgeStatus
 from tests.helpers import (
     attach_problem_to_contest,
+    create_blog_comment,
+    create_blog_post,
+    create_blog_post_like,
     create_contest,
     create_contest_announcement,
     create_contest_participant,
     create_judge_result,
     create_problem,
+    create_problem_discussion_comment,
+    create_problem_discussion_comment_like,
     create_submission,
 )
 
@@ -127,26 +139,6 @@ def test_problems_endpoint_returns_solved_flags_tags_and_pagination(db_session, 
     assert payload.items[0].is_solved is True
     assert payload.available_tags == ["dijkstra", "graph", "math"]
 
-
-def test_change_current_user_username_updates_user(db_session, sample_user, monkeypatch) -> None:
-    monkeypatch.setitem(change_current_user_username.__globals__, "validate_user_password", lambda user, plain_password: True)
-    payload = SimpleNamespace(username="alice-renamed", current_password="ignored")
-
-    result = change_current_user_username(payload=payload, db=db_session, current_user=sample_user)
-
-    assert result.username == "alice-renamed"
-
-
-def test_change_current_user_username_rejects_duplicates(db_session, sample_user, admin_user, monkeypatch) -> None:
-    monkeypatch.setitem(change_current_user_username.__globals__, "validate_user_password", lambda user, plain_password: True)
-    payload = SimpleNamespace(username=admin_user.username, current_password="ignored")
-
-    with pytest.raises(HTTPException) as exc_info:
-        change_current_user_username(payload=payload, db=db_session, current_user=sample_user)
-
-    assert getattr(exc_info.value, "detail", "") == "Username already exists"
-
-
 def test_public_contest_detail_only_returns_published_announcements(db_session, sample_user) -> None:
     problem = create_problem(db_session, problem_id=31, title="Contest Problem", slug="contest-problem")
     contest = create_contest(db_session, contest_id=31)
@@ -241,3 +233,456 @@ def test_admin_rejudge_problem_requeues_finished_submissions_only(db_session, sa
     assert payload.matched_count == 2
     assert payload.queued_count == 1
     assert payload.rejected_count == 1
+
+
+def test_problem_discussion_endpoint_returns_comments_with_replies(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=51, title="Discuss", slug="discuss")
+    root = create_problem_discussion_comment(
+        db_session,
+        comment_id=51,
+        problem_id=problem.id,
+        user_id=sample_user.id,
+        content="Root **comment**",
+    )
+    create_problem_discussion_comment(
+        db_session,
+        comment_id=52,
+        problem_id=problem.id,
+        user_id=admin_user.id,
+        parent_id=root.id,
+        content="Reply",
+    )
+
+    payload = problem_discussion_endpoint.read_problem_discussion(
+        problem_ref=problem.slug,
+        page=1,
+        page_size=20,
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert payload.total == 1
+    assert payload.items[0].content == "Root **comment**"
+    assert payload.items[0].replies[0].content == "Reply"
+    assert payload.items[0].can_edit is True
+
+
+def test_change_current_user_avatar_updates_avatar_key(db_session, sample_user) -> None:
+    payload = change_current_user_avatar(
+        payload=SimpleNamespace(avatar_key="Notch"),
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert payload.avatar_key == "Notch"
+
+
+def test_change_current_user_avatar_random_updates_to_supported_key(db_session, sample_user) -> None:
+    payload = change_current_user_avatar(
+        payload=SimpleNamespace(avatar_key="random"),
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert payload.avatar_key in {
+        "Notch",
+        "jeb_",
+        "Dinnerbone",
+        "Dream",
+        "Technoblade",
+        "Etho",
+        "MumboJumbo",
+        "Grian",
+        "Ph1LzA",
+        "CaptainSparklez",
+    }
+
+
+def test_upload_current_user_avatar_saves_file(sample_user, db_session, tmp_path) -> None:
+    old_dir = settings.public_upload_dir
+    old_prefix = settings.public_upload_url_prefix
+    settings.public_upload_dir = str(tmp_path)
+    settings.public_upload_url_prefix = "/public/upload"
+    output = BytesIO()
+    Image.new("RGB", (32, 16), color=(255, 0, 0)).save(output, format="PNG")
+    try:
+        payload = asyncio.run(
+            upload_current_user_avatar(
+                file=UploadFile(filename="avatar.png", file=BytesIO(output.getvalue()), headers={"content-type": "image/png"}),
+                db=db_session,
+                current_user=sample_user,
+            )
+        )
+    finally:
+        settings.public_upload_dir = old_dir
+        settings.public_upload_url_prefix = old_prefix
+
+    assert payload.avatar_key.startswith("/public/upload/avatars/")
+    saved_file = tmp_path / "avatars" / payload.avatar_key.split("/")[-1]
+    assert saved_file.exists()
+    assert saved_file.suffix == ".webp"
+
+
+def test_super_admin_user_create_endpoint_creates_admin(db_session, super_admin_user) -> None:
+    payload = admin_users_endpoint.create_admin_user(
+        payload=SimpleNamespace(username="root2", email="root2@example.com", password="secret123", role="admin", is_super_admin=False),
+        current_admin=super_admin_user,
+        db=db_session,
+    )
+
+    assert payload.role == "admin"
+    assert payload.username == "root2"
+
+
+def test_admin_user_create_endpoint_rejects_admin_role_assignment(db_session, admin_user) -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        admin_users_endpoint.create_admin_user(
+            payload=SimpleNamespace(username="root2", email="root2@example.com", password="secret123", role="admin", is_super_admin=False),
+            current_admin=admin_user,
+            db=db_session,
+        )
+
+    assert exc_info.value.status_code == 403
+    assert "super 管理员" in exc_info.value.detail
+
+
+def test_admin_user_generate_endpoint_returns_generated_passwords(db_session, admin_user) -> None:
+    payload = admin_users_endpoint.generate_admin_users(
+        payload=SimpleNamespace(prefix="stu", count=2, start_index=1, role="user", is_super_admin=False, email_domain="school.edu", password_length=8),
+        current_admin=admin_user,
+        db=db_session,
+    )
+
+    assert len(payload.created_items) == 2
+    assert payload.created_items[0].username == "stu001"
+    assert len(payload.created_items[0].generated_password) == 8
+
+def test_admin_user_update_endpoint_edits_account(db_session, sample_user, admin_user) -> None:
+    payload = admin_users_endpoint.update_admin_user(
+        user_id=sample_user.id,
+        payload=SimpleNamespace(
+            username="alice2",
+            email="alice2@example.com",
+            role="user",
+            is_super_admin=False,
+            is_active=False,
+            new_password="newpassword123",
+        ),
+        current_admin=admin_user,
+        db=db_session,
+    )
+
+    assert payload.username == "alice2"
+    assert payload.email == "alice2@example.com"
+    assert payload.is_active is False
+
+
+def test_admin_user_update_endpoint_rejects_promoting_admin(db_session, sample_user, admin_user) -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        admin_users_endpoint.update_admin_user(
+            user_id=sample_user.id,
+            payload=SimpleNamespace(
+                username="alice",
+                email="alice@example.com",
+                role="admin",
+                is_super_admin=False,
+                is_active=True,
+                new_password=None,
+            ),
+            current_admin=admin_user,
+            db=db_session,
+        )
+
+    assert exc_info.value.status_code == 403
+    assert "super 管理员" in exc_info.value.detail
+
+
+def test_problem_discussion_create_reply_normalizes_to_root_comment(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=52, title="Discuss", slug="discuss-2")
+    root = create_problem_discussion_comment(
+        db_session,
+        comment_id=61,
+        problem_id=problem.id,
+        user_id=sample_user.id,
+        content="Root",
+    )
+    reply = create_problem_discussion_comment(
+        db_session,
+        comment_id=62,
+        problem_id=problem.id,
+        user_id=admin_user.id,
+        parent_id=root.id,
+        content="Reply",
+    )
+
+    created = problem_discussion_endpoint.create_problem_comment(
+        problem_ref=problem.slug,
+        payload=SimpleNamespace(content="Nested reply", parent_id=reply.id),
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert created.parent_id == root.id
+
+
+def test_problem_discussion_hides_hidden_comments_for_regular_users(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=53, title="Discuss", slug="discuss-3")
+    create_problem_discussion_comment(
+        db_session,
+        comment_id=71,
+        problem_id=problem.id,
+        user_id=sample_user.id,
+        content="Visible",
+    )
+    hidden = create_problem_discussion_comment(
+        db_session,
+        comment_id=72,
+        problem_id=problem.id,
+        user_id=admin_user.id,
+        content="Hidden",
+        is_hidden=True,
+    )
+
+    user_payload = problem_discussion_endpoint.read_problem_discussion(
+        problem_ref=problem.slug,
+        page=1,
+        page_size=20,
+        db=db_session,
+        current_user=sample_user,
+    )
+    admin_payload = problem_discussion_endpoint.read_problem_discussion(
+        problem_ref=problem.slug,
+        page=1,
+        page_size=20,
+        db=db_session,
+        current_user=admin_user,
+    )
+
+    assert [item.id for item in user_payload.items] == [71]
+    assert [item.id for item in admin_payload.items] == [hidden.id, 71]
+
+
+def test_problem_discussion_delete_replaces_content_with_placeholder(db_session, sample_user) -> None:
+    problem = create_problem(db_session, problem_id=54, title="Discuss", slug="discuss-4")
+    comment = create_problem_discussion_comment(
+        db_session,
+        comment_id=81,
+        problem_id=problem.id,
+        user_id=sample_user.id,
+        content="To delete",
+    )
+
+    message = problem_discussion_endpoint.delete_problem_comment(
+        problem_ref=problem.slug,
+        comment_id=comment.id,
+        db=db_session,
+        current_user=sample_user,
+    )
+    payload = problem_discussion_endpoint.read_problem_discussion(
+        problem_ref=problem.slug,
+        page=1,
+        page_size=20,
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert message.message == "评论已删除"
+    assert payload.items[0].content == "该评论已删除。"
+
+
+def test_problem_discussion_admin_can_hide_and_unhide_comment(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=55, title="Discuss", slug="discuss-5")
+    comment = create_problem_discussion_comment(
+        db_session,
+        comment_id=91,
+        problem_id=problem.id,
+        user_id=sample_user.id,
+        content="Moderate me",
+    )
+
+    hidden_payload = problem_discussion_endpoint.hide_problem_comment(
+        problem_ref=problem.slug,
+        comment_id=comment.id,
+        db=db_session,
+        _=admin_user,
+        current_user=admin_user,
+    )
+    unhidden_payload = problem_discussion_endpoint.unhide_problem_comment(
+        problem_ref=problem.slug,
+        comment_id=comment.id,
+        db=db_session,
+        _=admin_user,
+        current_user=admin_user,
+    )
+
+    assert hidden_payload.is_hidden is True
+    assert unhidden_payload.is_hidden is False
+
+
+def test_problem_discussion_like_and_unlike_updates_state(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=56, title="Discuss", slug="discuss-6")
+    comment = create_problem_discussion_comment(
+        db_session,
+        comment_id=101,
+        problem_id=problem.id,
+        user_id=admin_user.id,
+        content="Like me",
+    )
+
+    liked = problem_discussion_endpoint.like_problem_comment(
+        problem_ref=problem.slug,
+        comment_id=comment.id,
+        db=db_session,
+        current_user=sample_user,
+    )
+    unliked = problem_discussion_endpoint.unlike_problem_comment(
+        problem_ref=problem.slug,
+        comment_id=comment.id,
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert liked.like_count == 1
+    assert liked.is_liked is True
+    assert unliked.like_count == 0
+    assert unliked.is_liked is False
+
+
+def test_problem_discussion_pinned_comment_stays_first_in_hot_sort(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=57, title="Discuss", slug="discuss-7")
+    pinned = create_problem_discussion_comment(
+        db_session,
+        comment_id=111,
+        problem_id=problem.id,
+        user_id=admin_user.id,
+        content="Pinned",
+    )
+    popular = create_problem_discussion_comment(
+        db_session,
+        comment_id=112,
+        problem_id=problem.id,
+        user_id=sample_user.id,
+        content="Popular",
+    )
+    create_problem_discussion_comment_like(db_session, like_id=111, comment_id=popular.id, user_id=admin_user.id)
+
+    problem_discussion_endpoint.pin_problem_comment(
+        problem_ref=problem.slug,
+        comment_id=pinned.id,
+        db=db_session,
+        current_user=admin_user,
+    )
+    payload = problem_discussion_endpoint.read_problem_discussion(
+        problem_ref=problem.slug,
+        page=1,
+        page_size=20,
+        sort="hot",
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert payload.items[0].id == pinned.id
+    assert payload.items[0].is_pinned is True
+
+
+def test_problem_discussion_overview_lists_problems_with_counts(db_session, sample_user, admin_user) -> None:
+    first_problem = create_problem(db_session, problem_id=58, title="Alpha Problem", slug="alpha-problem")
+    second_problem = create_problem(db_session, problem_id=59, title="Beta Problem", slug="beta-problem")
+    first_comment = create_problem_discussion_comment(
+        db_session,
+        comment_id=121,
+        problem_id=first_problem.id,
+        user_id=sample_user.id,
+        content="Alpha root",
+    )
+    create_problem_discussion_comment(
+        db_session,
+        comment_id=122,
+        problem_id=first_problem.id,
+        user_id=admin_user.id,
+        parent_id=first_comment.id,
+        content="Alpha reply",
+    )
+    second_comment = create_problem_discussion_comment(
+        db_session,
+        comment_id=123,
+        problem_id=second_problem.id,
+        user_id=admin_user.id,
+        content="Beta root",
+    )
+    create_problem_discussion_comment_like(db_session, like_id=123, comment_id=second_comment.id, user_id=sample_user.id)
+
+    payload = problem_discussion_endpoint.read_problem_discussion_overview(page=1, page_size=20, q=None, db=db_session)
+
+    assert payload.total == 2
+    assert {item.problem_slug for item in payload.items} == {"alpha-problem", "beta-problem"}
+    alpha_item = next(item for item in payload.items if item.problem_slug == "alpha-problem")
+    beta_item = next(item for item in payload.items if item.problem_slug == "beta-problem")
+    assert alpha_item.total_comment_count == 2
+    assert alpha_item.root_comment_count == 1
+    assert beta_item.like_count == 1
+
+
+def test_blog_list_hot_sort_keeps_pinned_first(db_session, sample_user, admin_user) -> None:
+    pinned = create_blog_post(
+        db_session,
+        post_id=201,
+        user_id=admin_user.id,
+        title="Pinned blog",
+        content="Pinned content",
+        is_pinned=True,
+    )
+    popular = create_blog_post(
+        db_session,
+        post_id=202,
+        user_id=sample_user.id,
+        title="Popular blog",
+        content="Popular content",
+    )
+    create_blog_post_like(db_session, like_id=201, post_id=popular.id, user_id=admin_user.id)
+    payload = blogs_endpoint.read_blogs(page=1, page_size=10, sort="hot", q=None, author_id=None, db=db_session, current_user=sample_user)
+
+    assert payload.items[0].id == pinned.id
+    assert payload.items[0].is_pinned is True
+
+
+def test_blog_detail_returns_comments_and_like_state(db_session, sample_user, admin_user) -> None:
+    post = create_blog_post(db_session, post_id=203, user_id=admin_user.id, title="Blog", content="Body")
+    create_blog_post_like(db_session, like_id=202, post_id=post.id, user_id=sample_user.id)
+    create_blog_comment(db_session, comment_id=203, post_id=post.id, user_id=sample_user.id, content="Nice writeup")
+
+    payload = blogs_endpoint.read_blog(post_id=post.id, db=db_session, current_user=sample_user)
+
+    assert payload.is_liked is True
+    assert payload.like_count == 1
+    assert payload.comments[0].content == "Nice writeup"
+
+
+def test_blog_create_comment_like_and_delete_flow(db_session, sample_user) -> None:
+    post = create_blog_post(db_session, post_id=204, user_id=sample_user.id, title="My blog", content="Body")
+
+    commented = blogs_endpoint.create_blog_comment_endpoint(
+        post_id=post.id,
+        payload=SimpleNamespace(content="First"),
+        db=db_session,
+        current_user=sample_user,
+    )
+    liked = blogs_endpoint.like_blog(post_id=post.id, db=db_session, current_user=sample_user)
+    deleted = blogs_endpoint.delete_blog_comment_endpoint(
+        post_id=post.id,
+        comment_id=commented.comments[0].id,
+        db=db_session,
+        current_user=sample_user,
+    )
+
+    assert commented.comment_count == 1
+    assert liked.like_count == 1
+    assert deleted.comments[0].content == "该评论已删除。"
+
+
+def test_blog_pin_endpoint_requires_admin_semantics(db_session, sample_user, admin_user) -> None:
+    post = create_blog_post(db_session, post_id=205, user_id=sample_user.id, title="Author blog", content="Body")
+
+    payload = blogs_endpoint.pin_blog(post_id=post.id, db=db_session, current_user=admin_user)
+
+    assert payload.is_pinned is True

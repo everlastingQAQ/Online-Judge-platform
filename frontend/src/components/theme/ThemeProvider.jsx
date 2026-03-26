@@ -3,7 +3,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useState } from "r
 const STORAGE_KEY = "oj-theme";
 
 const ThemeContext = createContext({
-  theme: "dark",
+  theme: "light",
   setTheme: () => {},
   toggleTheme: () => {},
 });
@@ -47,7 +47,21 @@ export function ThemeProvider({ children }) {
     [theme],
   );
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      {children}
+      <button
+        type="button"
+        className="theme-fab"
+        onClick={value.toggleTheme}
+        aria-label={theme === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+        title={theme === "dark" ? "浅色模式" : "深色模式"}
+      >
+        <span className="theme-fab-orbit" aria-hidden="true" />
+        <span className="theme-fab-core" aria-hidden="true" />
+      </button>
+    </ThemeContext.Provider>
+  );
 }
 
 export function useTheme() {

@@ -181,3 +181,12 @@ export async function deleteAdminContest(contestId) {
     throw new Error(extractApiError(error, "删除比赛失败"));
   }
 }
+
+export async function bulkDeleteAdminContests(contestIds) {
+  try {
+    const response = await apiClient.post("/admin/contests/bulk-delete", { ids: contestIds });
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "批量删除比赛失败"));
+  }
+}

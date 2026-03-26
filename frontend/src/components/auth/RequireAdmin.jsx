@@ -1,6 +1,7 @@
 import { Navigate, Outlet } from "react-router-dom";
 
 import { getStoredUser } from "../../services/authStorage";
+import { isAdminRole } from "../../utils/roles";
 
 export function RequireAdmin() {
   const user = getStoredUser();
@@ -9,7 +10,7 @@ export function RequireAdmin() {
     return <Navigate to="/login" replace />;
   }
 
-  if (user.role !== "admin") {
+  if (!isAdminRole(user.role)) {
     return <Navigate to="/problems" replace />;
   }
 

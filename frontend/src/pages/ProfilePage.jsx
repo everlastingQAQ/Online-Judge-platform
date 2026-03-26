@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 
-import { ProfileSettingsSections } from "../components/profile/ProfileSettingsSections";
+import { AvatarBadge } from "../components/user/AvatarBadge";
 import { EmptyState } from "../components/ui/EmptyState";
 import { PageHeader } from "../components/ui/PageHeader";
-import { fetchMyProfile } from "../services/profile";
+import { fetchMyProfile, fetchProfileByUsername } from "../services/profile";
 import { formatDateTime, formatPercent } from "../utils/format";
+import { formatRoleLabel } from "../utils/roles";
 
 const weekdayLabels = ["Mon", "", "Wed", "", "Fri", "", ""];
 
@@ -84,7 +85,7 @@ function buildHeatmap(activityDays) {
   return { weeks, monthLabels, maxCount };
 }
 
-function ActivityHeatmap({ profile }) {
+function ActivityHeatmap({ profile, showMySubmissions = true }) {
   const { weeks, monthLabels, maxCount } = useMemo(() => buildHeatmap(profile.activity_days), [profile.activity_days]);
   const activityStats = [
     { label: "总过题数", value: profile.summary.solved_problem_count, hint: "累计通过题目" },
@@ -95,9 +96,20 @@ function ActivityHeatmap({ profile }) {
 
   return (
     <div className="panel p-8">
-      <div className="mb-6">
-        <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Activity</div>
-        <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">提交活跃图</h2>
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Activity</div>
+          <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">提交活跃图</h2>
+        </div>
+        {showMySubmissions ? (
+          <Link
+            className="inline-flex h-10 items-center justify-center rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-4 text-sm text-[color:var(--theme-text)] transition hover:border-[color:var(--theme-accent-border)] hover:bg-[color:var(--theme-hover-bg)] hover:text-[color:var(--theme-title)]"
+            to="/submissions?scope=mine"
+            title="只看我的提交"
+          >
+            我的提交
+          </Link>
+        ) : null}
       </div>
 
       <div className="overflow-x-auto">
@@ -165,16 +177,18 @@ function ActivityHeatmap({ profile }) {
 }
 
 export function ProfilePage() {
+  const { username } = useParams();
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const isPublicProfile = Boolean(username);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadProfile() {
       try {
-        const data = await fetchMyProfile();
+        const data = username ? await fetchProfileByUsername(username) : await fetchMyProfile();
         if (!cancelled) {
           setProfile(data);
           setError("");
@@ -194,7 +208,7 @@ export function ProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [username]);
 
   if (isLoading) {
     return <div className="panel p-8 text-sm text-[color:var(--theme-text)]">个人主页加载中...</div>;
@@ -220,58 +234,47 @@ export function ProfilePage() {
       <section className="panel p-8">
         <PageHeader
           eyebrow="Profile"
-          title="个人主页"
-          description="这里聚合当前用户的基本资料、账户设置、提交统计与年度活跃热图。"
+          title={isPublicProfile ? `${profile.user.username} 的主页` : "个人主页"}
+          description={isPublicProfile ? "" : "这里聚合当前用户的基本资料、提交统计与年度活跃热图。"}
         />
 
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.18fr)_460px]">
-          <div className="self-start rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
-            <div className="flex items-start justify-between gap-4">
+        <div className="grid gap-6">
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(340px,0.8fr)]">
+            <div className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-6">
               <div className="text-xs uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">账号信息</div>
-              <div className="flex items-center gap-2">
-                <Link
-                  className="inline-flex h-10 items-center justify-center rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-4 text-sm text-[color:var(--theme-text)] transition hover:border-[color:var(--theme-accent-border)] hover:bg-[color:var(--theme-hover-bg)] hover:text-[color:var(--theme-title)]"
-                  to="/submissions"
-                  title="查看提交记录"
-                >
-                  提交记录
-                </Link>
-                <Link
-                  className="inline-flex h-10 items-center justify-center rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-4 text-sm text-[color:var(--theme-text)] transition hover:border-[color:var(--theme-accent-border)] hover:bg-[color:var(--theme-hover-bg)] hover:text-[color:var(--theme-title)]"
-                  to="/submissions?scope=mine"
-                  title="只看我的提交"
-                >
-                  我的提交
-                </Link>
+
+              <div className="mt-3 flex items-start gap-5">
+                <div className="shrink-0">
+                  <AvatarBadge avatarKey={profile.user.avatar_key} username={profile.user.username} size={88} className="rounded-3xl" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-3xl font-semibold text-[color:var(--theme-title)]">{profile.user.username}</div>
+                  {!isPublicProfile ? <div className="mt-2 text-sm text-[color:var(--theme-text)]">{profile.user.email}</div> : null}
+                  <div className="mt-4 grid gap-2 text-sm text-[color:var(--theme-text-muted)]">
+                    <div>身份：{formatRoleLabel(profile.user.role, profile.user.is_super_admin)}</div>
+                    <div>状态：{profile.user.is_active ? "启用" : "停用"}</div>
+                    <div>注册时间：{formatDateTime(profile.user.created_at)}</div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="mt-4 text-3xl font-semibold text-[color:var(--theme-title)]">{profile.user.username}</div>
-            <div className="mt-2 text-sm text-[color:var(--theme-text)]">{profile.user.email}</div>
-            <div className="mt-6 grid gap-2 text-sm text-[color:var(--theme-text-muted)]">
-              <div>身份：{profile.user.role}</div>
-              <div>状态：{profile.user.is_active ? "启用" : "停用"}</div>
-              <div>注册时间：{formatDateTime(profile.user.created_at)}</div>
-            </div>
-          </div>
-
-          <div className="self-start rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-5">
-            <div className="mb-4 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">统计</div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {stats.map((item) => (
-                <div key={item.label} className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-5 py-3.5">
-                  <div className="text-xs uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">{item.label}</div>
-                  <div className="mt-1.5 text-3xl font-semibold text-[color:var(--theme-title)]">{item.value}</div>
-                </div>
-              ))}
+            <div className="rounded-3xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] p-5">
+              <div className="mb-4 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">统计</div>
+              <div className="grid grid-cols-2 gap-3">
+                {stats.map((item) => (
+                  <div key={item.label} className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] px-5 py-3.5">
+                    <div className="text-xs uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">{item.label}</div>
+                    <div className="mt-1.5 text-3xl font-semibold text-[color:var(--theme-title)]">{item.value}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <ActivityHeatmap profile={profile} />
-
-      <ProfileSettingsSections />
+      <ActivityHeatmap profile={profile} showMySubmissions={!isPublicProfile} />
     </div>
   );
 }

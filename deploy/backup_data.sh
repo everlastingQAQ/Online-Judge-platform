@@ -2,6 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+BACKEND_ENV_FILE="${PROJECT_ROOT}/backend/.env.compose"
+BACKEND_ENV_TEMPLATE="${PROJECT_ROOT}/backend/.env.compose.example"
 BACKUP_ROOT="/tmp/oj-backup"
 UPLOAD_DIR=""
 QDUOJ_SQL=""
@@ -59,6 +62,12 @@ command -v docker >/dev/null 2>&1 || {
   exit 1
 }
 
+if [[ ! -f "${BACKEND_ENV_FILE}" ]]; then
+  cp "${BACKEND_ENV_TEMPLATE}" "${BACKEND_ENV_FILE}"
+fi
+
+cd "${SCRIPT_DIR}"
+
 mkdir -p "${BACKUP_ROOT}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 TARGET_DIR="${BACKUP_ROOT}/oj-backup-${TIMESTAMP}"
@@ -101,4 +110,3 @@ Restore on Ubuntu server with:
 EOF
 
 echo "[backup] done: ${TARGET_DIR}"
-

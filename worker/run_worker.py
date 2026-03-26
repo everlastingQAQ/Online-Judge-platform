@@ -15,6 +15,7 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.services.docker_judge_service import judge_submission_with_docker
+from app.services.judge0_service import judge_submission_with_judge0
 from app.services.judge_queue_service import enqueue_submission, pop_submission, write_worker_heartbeat
 from app.services.submission_service import mark_submission_dispatch_failed, recover_unfinished_submissions
 from app.core.config import settings
@@ -44,7 +45,10 @@ def worker_loop(worker_label: str) -> None:
                 f"[worker:{worker_label}] picked submission #{submission_id} attempt {attempt}/{settings.judge_max_retry_attempts}",
                 flush=True,
             )
-            outcome = judge_submission_with_docker(submission_id)
+            if settings.judge_backend == "judge0":
+                outcome = judge_submission_with_judge0(submission_id)
+            else:
+                outcome = judge_submission_with_docker(submission_id)
             if outcome.retryable and attempt < settings.judge_max_retry_attempts:
                 print(
                     f"[worker:{worker_label}] requeue submission #{submission_id} after retryable failure: {outcome.message or 'unknown error'}",

@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     """Central settings object for the backend service."""
 
-    app_name: str = "Online Judge Backend"
+    app_name: str = "wustacm_oj-beta Backend"
     app_env: str = "development"
     app_host: str = "0.0.0.0"
     app_port: int = 8000
@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     judge_runner_gid: int = 65534
     judge_runner_tmpfs_size_mb: int = 256
     judge_seccomp_profile_path: str = ""
+    judge0_base_url: str = "http://127.0.0.1:2358"
+    judge0_wait_timeout_seconds: int = 180
+    judge0_api_token: str = ""
 
     domjudge_enabled: bool = False
     domjudge_base_url: str = "http://127.0.0.1:12345/domjudge/api"
@@ -93,6 +96,9 @@ class Settings(BaseSettings):
     rate_limit_submission_window_seconds: int = 60
     rate_limit_contest_register_limit: int = 10
     rate_limit_contest_register_window_seconds: int = 60
+
+    public_upload_dir: str = ""
+    public_upload_url_prefix: str = "/public/upload"
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

@@ -3,7 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-BACKEND_ENV_FILE="${PROJECT_ROOT}/backend/.env.compose.example"
+BACKEND_ENV_TEMPLATE="${PROJECT_ROOT}/backend/.env.compose.example"
+BACKEND_ENV_FILE="${PROJECT_ROOT}/backend/.env.compose"
 DEPLOY_ENV_FILE="${SCRIPT_DIR}/.env"
 
 JUDGE_BACKEND="docker"
@@ -102,6 +103,7 @@ prepare_host_dirs() {
 }
 
 configure_backend_env() {
+  cp "${BACKEND_ENV_TEMPLATE}" "${BACKEND_ENV_FILE}"
   python3 - "${BACKEND_ENV_FILE}" "${JUDGE_BACKEND}" <<'PY'
 from pathlib import Path
 import sys

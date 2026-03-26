@@ -4,12 +4,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db, get_optional_current_user
+from app.core.roles import is_admin_user
 from app.models.user import User
 from app.schemas.contest import ContestLeaderboardResponse, ContestListItem, ContestParticipantRead, ContestRead, ContestRegistrationRead
 from app.schemas.problem import ProblemListItem
 from app.schemas.submission import SubmissionRead
 from app.services.contest_service import (
     get_contest_leaderboard,
+    get_contest_user_attempted_problem_ids,
     get_contest_user_solved_problem_ids,
     get_public_contest_by_id,
     is_contest_active,
@@ -64,6 +66,7 @@ def read_contest(
 
     registered = is_registered_for_contest(contest, current_user.id) if current_user is not None else False
     solved_problem_ids = get_contest_user_solved_problem_ids(db, contest.id, current_user.id) if current_user is not None else []
+    attempted_problem_ids = get_contest_user_attempted_problem_ids(db, contest.id, current_user.id) if current_user is not None else []
     problems_visible = is_contest_started(contest)
 
     return ContestRead(
@@ -103,6 +106,7 @@ def read_contest(
         is_frozen=is_contest_frozen(contest),
         is_scoreboard_released=is_contest_scoreboard_released(contest),
         my_solved_problem_ids=solved_problem_ids,
+        my_attempted_problem_ids=attempted_problem_ids,
     )
 
 
@@ -145,7 +149,7 @@ def unregister_contest(
     contest = get_public_contest_by_id(db, contest_id)
     if contest is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Contest not found")
-    if is_contest_started(contest) and current_user.role != "admin":
+    if is_contest_started(contest) and not is_admin_user(current_user):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Contest has already started")
 
     removed = unregister_for_contest(db, contest, current_user)

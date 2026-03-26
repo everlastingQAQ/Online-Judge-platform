@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
+from zipfile import ZipFile
 from datetime import datetime, timezone
 
 from app.services.problem_package_service import (
     choose_problem_package_dirname,
     discover_problem_package_dirs,
+    export_problem_packages_zip,
     export_problem_package,
     load_problem_package,
 )
@@ -60,6 +63,7 @@ def test_load_problem_package_reads_problem_json_and_testcases(tmp_path) -> None
 def test_export_problem_package_writes_directory_layout(tmp_path) -> None:
     payload = ProblemExportItem(
         id=9,
+        public_id="A",
         title="A + B Problem",
         slug="a-plus-b",
         domjudge_problem_id="A",
@@ -104,3 +108,38 @@ def test_discover_problem_package_dirs_finds_nested_packages(tmp_path) -> None:
     discovered = discover_problem_package_dirs(tmp_path)
 
     assert discovered == [first, second]
+
+
+def test_export_problem_packages_zip_writes_expected_archive_layout() -> None:
+    payload = ProblemExportItem(
+        id=10,
+        public_id="MAX3",
+        title="Maximum of Three",
+        slug="maximum-of-three",
+        domjudge_problem_id="MAX3",
+        description="desc",
+        input_description="input",
+        output_description="output",
+        sample_input="1 2 3\n",
+        sample_output="3\n",
+        difficulty="easy",
+        tags=["demo"],
+        time_limit_ms=1000,
+        memory_limit_mb=128,
+        created_at=datetime.now(timezone.utc),
+        test_cases=[
+            {"id": 1, "problem_id": 10, "input_data": "1 2 3\n", "expected_output": "3\n", "is_sample": True},
+            {"id": 2, "problem_id": 10, "input_data": "9 5 7\n", "expected_output": "9\n", "is_sample": False},
+        ],
+    )
+
+    archive_bytes = export_problem_packages_zip([payload], root_name="oj-problem-packages", naming="slug")
+
+    with ZipFile(BytesIO(archive_bytes)) as archive:
+        names = sorted(archive.namelist())
+        assert "oj-problem-packages/maximum-of-three/problem.json" in names
+        assert "oj-problem-packages/maximum-of-three/testcase/1.in" in names
+        assert "oj-problem-packages/maximum-of-three/testcase/2.out" in names
+        exported_json = json.loads(archive.read("oj-problem-packages/maximum-of-three/problem.json").decode("utf-8"))
+        assert exported_json["slug"] == "maximum-of-three"
+        assert exported_json["display_id"] == "MAX3"

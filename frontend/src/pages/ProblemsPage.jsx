@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 
 import { ProblemCard } from "../components/problem/ProblemCard";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Pagination } from "../components/ui/Pagination";
 import { PageHeader } from "../components/ui/PageHeader";
 import { SelectField } from "../components/ui/SelectField";
 import { fetchProblems } from "../services/problems";
 
 export function ProblemsPage() {
+  const pageSize = 50;
   const [searchParams, setSearchParams] = useSearchParams();
   const [problemPage, setProblemPage] = useState({
     items: [],
     total: 0,
     page: 1,
-    page_size: 12,
+    page_size: pageSize,
     total_pages: 1,
     available_tags: [],
   });
@@ -32,9 +34,9 @@ export function ProblemsPage() {
   ];
   const tagOptions = [{ value: "", label: "全部标签" }, ...problemPage.available_tags.map((tagItem) => ({ value: tagItem, label: tagItem }))];
   const statusOptions = [
-    { value: "", label: "全部状态" },
-    { value: "true", label: "已通过" },
-    { value: "false", label: "未通过" },
+    { value: "", label: "全部状态", tone: "neutral" },
+    { value: "true", label: "已通过", tone: "success" },
+    { value: "false", label: "未通过", tone: "danger" },
   ];
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function ProblemsPage() {
           tag,
           solved,
           page,
+          page_size: pageSize,
         });
         if (!cancelled) {
           setProblemPage(data);
@@ -68,7 +71,7 @@ export function ProblemsPage() {
     return () => {
       cancelled = true;
     };
-  }, [search, difficulty, tag, solved, page]);
+  }, [search, difficulty, tag, solved, page, pageSize]);
 
   function updateParams(updates, resetPage = true) {
     const next = new URLSearchParams(searchParams);
@@ -91,11 +94,6 @@ export function ProblemsPage() {
         eyebrow="Problems"
         title="题目列表"
         description="支持分页、标签和通过状态筛选，更适合日常刷题和找题。"
-        actions={
-          <Link className="ghost-button" to="/submissions">
-            查看提交记录
-          </Link>
-        }
       />
 
       <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -103,7 +101,7 @@ export function ProblemsPage() {
           <span className="text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-muted)]">Search</span>
           <input
             className="input-field"
-            placeholder="搜索题目标题"
+            placeholder="搜索题目和标签"
             value={search}
             onChange={(event) => updateParams({ q: event.target.value })}
           />
@@ -147,35 +145,17 @@ export function ProblemsPage() {
       ) : (
         <div className="grid gap-5">
           <div className="grid gap-5 lg:grid-cols-2">
-            {problemPage.items.map((problem, index) => (
-              <ProblemCard
-                key={problem.id}
-                problem={problem}
-                displayNumber={Math.max(problemPage.total - (problemPage.page - 1) * problemPage.page_size - index, 1)}
-              />
+            {problemPage.items.map((problem) => (
+              <ProblemCard key={problem.id} problem={problem} />
             ))}
           </div>
 
-          <div className="panel flex items-center justify-between px-5 py-4">
-            <button
-              className="ghost-button"
-              type="button"
-              disabled={problemPage.page <= 1}
-              onClick={() => updateParams({ page: Math.max(1, problemPage.page - 1) }, false)}
-            >
-              上一页
-            </button>
-            <div className="text-sm text-[color:var(--theme-muted)]">
-              第 {problemPage.page} / {problemPage.total_pages} 页
-            </div>
-            <button
-              className="ghost-button"
-              type="button"
-              disabled={problemPage.page >= problemPage.total_pages}
-              onClick={() => updateParams({ page: Math.min(problemPage.total_pages, problemPage.page + 1) }, false)}
-            >
-              下一页
-            </button>
+          <div className="panel px-5 py-4">
+            <Pagination
+              currentPage={problemPage.page}
+              totalPages={problemPage.total_pages}
+              onPageChange={(nextPage) => updateParams({ page: nextPage }, false)}
+            />
           </div>
         </div>
       )}

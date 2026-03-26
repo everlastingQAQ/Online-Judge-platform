@@ -1,0 +1,9 @@
+REDIS_HOST=judge0-redis
+REDIS_PORT=6379
+REDIS_PASSWORD=change-this-judge0-redis-password
+
+POSTGRES_HOST=judge0-db
+POSTGRES_PORT=5432
+POSTGRES_DB=judge0
+POSTGRES_USER=judge0
+POSTGRES_PASSWORD=change-this-judge0-postgres-password

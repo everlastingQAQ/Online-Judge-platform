@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.core.enums import DifficultyLevel, JudgeStatus, ProgrammingLanguage
-from app.models import Contest, ContestAnnouncement, ContestParticipant, ContestProblem, JudgeResult, Problem, Submission, TestCase
+from app.models import BlogComment, BlogPost, BlogPostLike, Contest, ContestAnnouncement, ContestParticipant, ContestProblem, JudgeResult, Problem, ProblemDiscussionComment, ProblemDiscussionCommentLike, Submission, TestCase
 
 
 def create_problem(
@@ -189,3 +189,102 @@ def create_test_case(
     db_session.add(test_case)
     db_session.commit()
     return test_case
+
+
+def create_problem_discussion_comment(
+    db_session: Session,
+    *,
+    comment_id: int,
+    problem_id: int,
+    user_id: int,
+    content: str,
+    parent_id: int | None = None,
+    is_hidden: bool = False,
+    is_deleted: bool = False,
+) -> ProblemDiscussionComment:
+    comment = ProblemDiscussionComment(
+        id=comment_id,
+        problem_id=problem_id,
+        user_id=user_id,
+        parent_id=parent_id,
+        content=content,
+        is_hidden=is_hidden,
+        is_deleted=is_deleted,
+    )
+    db_session.add(comment)
+    db_session.commit()
+    return comment
+
+
+def create_problem_discussion_comment_like(
+    db_session: Session,
+    *,
+    like_id: int,
+    comment_id: int,
+    user_id: int,
+) -> ProblemDiscussionCommentLike:
+    like = ProblemDiscussionCommentLike(
+        id=like_id,
+        comment_id=comment_id,
+        user_id=user_id,
+    )
+    db_session.add(like)
+    db_session.commit()
+    return like
+
+
+def create_blog_post(
+    db_session: Session,
+    *,
+    post_id: int,
+    user_id: int,
+    title: str,
+    content: str,
+    is_pinned: bool = False,
+) -> BlogPost:
+    post = BlogPost(
+        id=post_id,
+        user_id=user_id,
+        title=title,
+        content=content,
+        is_pinned=is_pinned,
+    )
+    db_session.add(post)
+    db_session.commit()
+    return post
+
+
+def create_blog_post_like(
+    db_session: Session,
+    *,
+    like_id: int,
+    post_id: int,
+    user_id: int,
+) -> BlogPostLike:
+    like = BlogPostLike(id=like_id, post_id=post_id, user_id=user_id)
+    db_session.add(like)
+    db_session.commit()
+    return like
+
+
+def create_blog_comment(
+    db_session: Session,
+    *,
+    comment_id: int,
+    post_id: int,
+    user_id: int,
+    content: str,
+    is_hidden: bool = False,
+    is_deleted: bool = False,
+) -> BlogComment:
+    comment = BlogComment(
+        id=comment_id,
+        post_id=post_id,
+        user_id=user_id,
+        content=content,
+        is_hidden=is_hidden,
+        is_deleted=is_deleted,
+    )
+    db_session.add(comment)
+    db_session.commit()
+    return comment

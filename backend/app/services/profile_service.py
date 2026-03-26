@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 from app.core.enums import JudgeStatus
 from app.models.submission import Submission
 from app.models.user import User
-from app.schemas.profile import ActivityDay, ActivitySummary, ProfileResponse, ProfileSummary
-from app.schemas.user import UserRead
+from app.schemas.profile import ActivityDay, ActivitySummary, ProfileResponse, ProfileSummary, PublicProfileResponse
+from app.schemas.user import PublicUserRead, UserRead
 
 
 def get_profile(db: Session, user: User) -> ProfileResponse:
@@ -49,6 +49,17 @@ def get_profile(db: Session, user: User) -> ProfileResponse:
         ),
         activity_summary=activity_summary,
         activity_days=activity_days,
+    )
+
+
+def get_public_profile(db: Session, user: User) -> PublicProfileResponse:
+    """Build a public profile payload for a named user."""
+    profile = get_profile(db, user)
+    return PublicProfileResponse(
+        user=PublicUserRead.model_validate(user),
+        summary=profile.summary,
+        activity_summary=profile.activity_summary,
+        activity_days=profile.activity_days,
     )
 
 

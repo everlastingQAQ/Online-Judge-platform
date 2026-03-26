@@ -116,6 +116,7 @@ class ContestRead(ContestListItem):
     is_frozen: bool = False
     is_scoreboard_released: bool = False
     my_solved_problem_ids: list[int] = Field(default_factory=list)
+    my_attempted_problem_ids: list[int] = Field(default_factory=list)
 
 
 class AdminContestListItem(ContestListItem):

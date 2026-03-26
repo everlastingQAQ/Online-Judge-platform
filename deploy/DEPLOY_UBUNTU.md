@@ -47,7 +47,56 @@ sudo bash deploy/full_deploy_with_data.sh --sql-backup /path/to/oj_demo.sql
 - 前端：`http://服务器IP:5173`
 - 后端文档：`http://服务器IP:8003/docs`
 
-## 3. 常用参数
+## 3. 从本机直接传到服务器并自动部署
+
+如果你不想手工 `scp/rsync + ssh`，可以直接在本机执行：
+
+先复制配置文件：
+
+```bash
+cp deploy/transfer.env.example deploy/transfer.env
+```
+
+把里面的远程 IP、远程目录、本地 `oj_problem.sql`、`test_case/`、`upload/` 路径改好后，直接执行：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh
+```
+
+如果你不想写配置文件，也可以直接这样临时传参：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
+  --qduoj-sql "/home/jianges/下载/oj_problem.sql" \
+  --qduoj-testcase "/home/jianges/下载/test_case" \
+  --upload-dir "/home/jianges/下载/upload" \
+  --rewrite-images \
+  --replace-missing-images \
+  --dedupe-problems
+```
+
+这个脚本会自动：
+
+- 上传项目仓库
+- 上传 `oj_problem.sql`
+- 上传 `test_case/`
+- 上传 `upload/`
+- 在服务器上自动执行 `deploy/full_deploy_with_data.sh`
+
+默认远程目录：
+
+- 项目：`/home/<user>/Online_judge_platform`
+- 数据：`/home/<user>/oj_migration`
+
+如果你想改远程路径，可以补：
+
+```bash
+--remote-project-dir /home/jianges/Online_judge_platform
+--remote-data-dir /home/jianges/oj_migration
+```
+
+## 4. 常用参数
 
 ### 指定管理员账号
 
@@ -78,7 +127,7 @@ sudo bash deploy/install_and_deploy_ubuntu.sh --judge-backend judge0
 - Judge0 对宿主机内核和 cgroup 环境更敏感
 - 建议先在 Ubuntu 上验证一条简单提交，再决定是否长期使用
 
-## 4. 服务管理
+## 5. 服务管理
 
 进入部署目录：
 
@@ -125,7 +174,7 @@ docker compose logs judge0-server --tail=100
 docker compose logs judge0-worker --tail=100
 ```
 
-## 5. 恢复旧数据
+## 6. 恢复旧数据
 
 ### 恢复数据库
 
@@ -177,6 +226,11 @@ bash deploy/restore_data.sh \
   --qduoj-testcase /path/to/test_case
 ```
 
+说明：
+
+- 这里传入的是宿主机文件路径，不需要手动复制到容器里
+- `restore_data.sh` 会自动把 `oj_problem.sql` 和 `test_case/` 复制进 backend 容器再执行转换和导入
+
 ### 恢复题面图片
 
 如果旧图片目录已经在宿主机：
@@ -202,7 +256,7 @@ bash deploy/restore_data.sh \
   --replace-missing-images
 ```
 
-## 6. 切换判题后端
+## 7. 切换判题后端
 
 ### 切回 Docker 判题
 
@@ -218,9 +272,45 @@ sudo bash deploy/install_and_deploy_ubuntu.sh --judge-backend judge0
 
 如果切到 Judge0 后简单提交仍然报 sandbox 初始化失败，优先检查宿主机内核 / cgroup 兼容性，而不是业务代码。
 
-## 7. 建议上线前补做
+## 8. 多台服务器一起跑 Judge0
+
+如果你要：
+
+- 一台服务器跑网站
+- 多台服务器跑判题
+
+正确结构是：
+
+- 主服务器：`frontend + backend + worker + judge0-server + judge0-db + judge0-redis`
+- 远程判题服务器：只跑 `judge0-worker`
+
+仓库里已经提供了现成文件：
+
+- [deploy/judge0-cluster/README.md](/home/everlasting/Online_judge_platform/deploy/judge0-cluster/README.md)
+- [deploy/judge0-cluster/primary.judge0.conf.example](/home/everlasting/Online_judge_platform/deploy/judge0-cluster/primary.judge0.conf.example)
+- [deploy/judge0-cluster/primary.compose.override.yml](/home/everlasting/Online_judge_platform/deploy/judge0-cluster/primary.compose.override.yml)
+- [deploy/judge0-cluster/remote-worker.judge0.conf.example](/home/everlasting/Online_judge_platform/deploy/judge0-cluster/remote-worker.judge0.conf.example)
+- [deploy/judge0-cluster/remote-worker.compose.yml](/home/everlasting/Online_judge_platform/deploy/judge0-cluster/remote-worker.compose.yml)
+
+最短流程：
+
+1. 主服务器：
+   - 把 `primary.judge0.conf.example` 写成 `deploy/judge0.conf`
+   - 把 `primary.compose.override.yml` 复制成 `deploy/docker-compose.override.yml`
+   - 把 `backend/.env.compose` 里的 `JUDGE_BACKEND` 改成 `judge0`
+   - 启动主服务器上的 Judge0 和网站服务
+
+2. 每台远程判题服务器：
+   - 单独建目录
+   - 写 `judge0.conf`
+   - 放 `docker-compose.yml`
+   - 只启动 `judge0-worker`
+
+不要在每台机器上都跑自己的 `judge0-server/db/redis`。
+
+## 9. 建议上线前补做
 
 - 修改管理员默认密码
-- 修改 `backend/.env.compose.example` 里的 JWT secret
+- 修改运行时配置 `backend/.env.compose` 里的 JWT secret
 - 准备数据库和题目数据定期备份
 - 配置反向代理，把 5173/8003 收到域名后面

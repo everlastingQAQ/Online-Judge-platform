@@ -3,6 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+BACKEND_ENV_FILE="${PROJECT_ROOT}/backend/.env.compose"
+BACKEND_ENV_TEMPLATE="${PROJECT_ROOT}/backend/.env.compose.example"
 
 SQL_BACKUP=""
 QDUOJ_SQL=""
@@ -11,6 +13,7 @@ IMPORT_ROOT=""
 UPLOAD_DIR=""
 REWRITE_IMAGES=0
 REPLACE_MISSING_IMAGES=0
+DEDUPE_PROBLEMS=0
 CLEAN_CONVERT_OUTPUT=1
 CONVERT_OUTPUT="/tmp/qduoj-converted"
 
@@ -27,6 +30,7 @@ Options:
   --upload-dir PATH            Host upload directory used for /public/upload images.
   --rewrite-images             Rewrite legacy /public/upload links in problem statements.
   --replace-missing-images     Replace broken image tags with placeholders.
+  --dedupe-problems            Remove fully duplicated imported problems after restore.
   --convert-output PATH        Temporary output directory for converted QDUOJ packages.
   --no-clean-convert-output    Keep existing convert output directory contents.
   -h, --help                   Show this help.
@@ -68,6 +72,10 @@ while [[ $# -gt 0 ]]; do
       REPLACE_MISSING_IMAGES=1
       shift
       ;;
+    --dedupe-problems)
+      DEDUPE_PROBLEMS=1
+      shift
+      ;;
     --convert-output)
       CONVERT_OUTPUT="$2"
       shift 2
@@ -99,6 +107,16 @@ compose() {
   docker compose "$@"
 }
 
+backend_container_id() {
+  local id
+  id="$(compose ps -q backend)"
+  if [[ -z "${id}" ]]; then
+    echo "Backend container is not running." >&2
+    exit 1
+  fi
+  printf '%s\n' "${id}"
+}
+
 ensure_running() {
   cd "${SCRIPT_DIR}"
   compose ps backend db >/dev/null
@@ -114,19 +132,38 @@ convert_qduoj_dump() {
   local sql_file="$1"
   local testcase_root="$2"
   local output_root="$3"
+  local work_root="/tmp/restore-qduoj"
+  local container_id
   local clean_flag=()
   if [[ "${CLEAN_CONVERT_OUTPUT}" -eq 1 ]]; then
     clean_flag+=(--clean)
   fi
 
   echo "[restore] converting QingdaoU dump to packages"
-  compose exec -T backend python scripts/convert_qduoj_dump.py "${sql_file}" "${testcase_root}" "${output_root}" "${clean_flag[@]}"
+  container_id="$(backend_container_id)"
+  compose exec -T backend sh -lc "rm -rf '${work_root}' '${output_root}' && mkdir -p '${work_root}'"
+  docker cp "${sql_file}" "${container_id}:${work_root}/oj_problem.sql"
+  docker cp "${testcase_root}" "${container_id}:${work_root}/test_case"
+  compose exec -T backend python scripts/convert_qduoj_dump.py \
+    "${work_root}/oj_problem.sql" \
+    "${work_root}/test_case" \
+    "${output_root}" \
+    "${clean_flag[@]}"
 }
 
 import_problem_packages() {
   local root="$1"
+  local container_root="$1"
+  local work_root="/tmp/restore-import"
+  local container_id
   echo "[restore] importing problem packages from: ${root}"
-  compose exec -T backend python scripts/import_problem_packages.py "${root}" --upsert
+  if [[ -d "${root}" ]]; then
+    container_id="$(backend_container_id)"
+    compose exec -T backend sh -lc "rm -rf '${work_root}' && mkdir -p '${work_root}'"
+    docker cp "${root}" "${container_id}:${work_root}/packages"
+    container_root="${work_root}/packages"
+  fi
+  compose exec -T backend python scripts/import_problem_packages.py "${container_root}" --upsert
 }
 
 rewrite_problem_images() {
@@ -137,6 +174,11 @@ rewrite_problem_images() {
 replace_missing_problem_images() {
   echo "[restore] replacing broken image tags"
   compose exec -T backend python scripts/replace_missing_problem_images.py
+}
+
+dedupe_problem_records() {
+  echo "[restore] deduplicating fully identical problems"
+  compose exec -T backend python scripts/dedupe_problems.py
 }
 
 print_notes() {
@@ -155,6 +197,9 @@ EOF
 }
 
 need_cmd docker
+if [[ ! -f "${BACKEND_ENV_FILE}" ]]; then
+  cp "${BACKEND_ENV_TEMPLATE}" "${BACKEND_ENV_FILE}"
+fi
 ensure_running
 
 if [[ -n "${SQL_BACKUP}" ]]; then
@@ -189,6 +234,10 @@ fi
 
 if [[ "${REPLACE_MISSING_IMAGES}" -eq 1 ]]; then
   replace_missing_problem_images
+fi
+
+if [[ "${DEDUPE_PROBLEMS}" -eq 1 ]]; then
+  dedupe_problem_records
 fi
 
 print_notes

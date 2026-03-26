@@ -8,8 +8,8 @@ export function SubmissionRow({ submission, showAuthor = false, canOpen = true }
   const navigate = useNavigate();
   const rowClassName = "grid items-center border-b border-[color:var(--theme-panel-border)] px-4 py-3 text-sm transition";
   const gridClassName = showAuthor
-    ? "grid-cols-[110px_180px_minmax(220px,1.3fr)_190px_130px_110px_110px_170px_120px]"
-    : "grid-cols-[110px_minmax(220px,1.4fr)_190px_130px_110px_110px_170px_120px]";
+    ? "grid-cols-[110px_180px_minmax(220px,1.3fr)_190px_130px_110px_110px_170px]"
+    : "grid-cols-[110px_minmax(220px,1.4fr)_190px_130px_110px_110px_170px]";
   const problemPath = buildProblemPath({
     domjudge_problem_id: submission.problem_public_id,
     public_id: submission.problem_public_id,
@@ -24,7 +24,18 @@ export function SubmissionRow({ submission, showAuthor = false, canOpen = true }
 
       {showAuthor ? (
         <div className="min-w-0">
-          <div className="truncate font-semibold text-[color:var(--theme-title)]">{submission.author_username ?? `User #${submission.user_id}`}</div>
+          <Link
+            to={submission.author_username ? `/users/${encodeURIComponent(submission.author_username)}` : "#"}
+            className="block truncate font-semibold text-[color:var(--theme-title)] transition hover:text-[color:var(--theme-accent-soft)] hover:underline"
+            onClick={(event) => {
+              if (!submission.author_username) {
+                event.preventDefault();
+              }
+              event.stopPropagation();
+            }}
+          >
+            {submission.author_username ?? `User #${submission.user_id}`}
+          </Link>
           <div className="mt-1 truncate text-xs text-[color:var(--theme-text-muted)]">{submission.user_id ? `UID ${submission.user_id}` : "--"}</div>
         </div>
       ) : null}
@@ -49,9 +60,6 @@ export function SubmissionRow({ submission, showAuthor = false, canOpen = true }
       <div className="text-[color:var(--theme-text)]">{formatDurationMs(submission.max_execution_time_ms)}</div>
       <div className="text-[color:var(--theme-text)]">{formatMemoryKb(submission.max_memory_kb)}</div>
       <div className="text-xs text-[color:var(--theme-text-muted)]">{submission.createdAtLabel ?? formatDateTime(submission.created_at)}</div>
-      <div className="flex justify-end">
-        {canOpen ? <span className="submission-row-open-hint">查看详情</span> : <span className="submission-row-open-hint submission-row-open-hint-muted">不可查看</span>}
-      </div>
     </>
   );
 

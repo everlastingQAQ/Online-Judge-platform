@@ -273,12 +273,53 @@ async function writeTextFile(directoryHandle, name, content) {
 }
 
 export function canWriteProblemPackages() {
-  return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
+  return getProblemPackageWriteSupport().supported;
+}
+
+export function getProblemPackageWriteSupport() {
+  if (typeof window === "undefined") {
+    return {
+      supported: false,
+      reason: "missing_window",
+      message: "当前环境未提供浏览器目录写入能力。",
+    };
+  }
+
+  if (typeof window.showDirectoryPicker === "function") {
+    return {
+      supported: true,
+      reason: null,
+      message: "",
+    };
+  }
+
+  if (window.isSecureContext === false) {
+    return {
+      supported: false,
+      reason: "insecure_context",
+      message: "当前环境不支持直接写目录，请直接下载 zip 模板。",
+    };
+  }
+
+  if (window.self !== window.top) {
+    return {
+      supported: false,
+      reason: "embedded_context",
+      message: "当前页面运行在受限嵌入环境中，浏览器未开放目录写入。请直接下载 zip 模板。",
+    };
+  }
+
+  return {
+    supported: false,
+    reason: "unsupported_api",
+    message: "当前浏览器环境未提供目录写入 API，请直接下载 zip 模板。",
+  };
 }
 
 export async function writeProblemPackagesToDirectory(items, rootName = "oj-problem-packages") {
-  if (!canWriteProblemPackages()) {
-    throw new Error("当前浏览器不支持直接写目录，请使用 Chromium 内核浏览器。");
+  const support = getProblemPackageWriteSupport();
+  if (!support.supported) {
+    throw new Error(support.message);
   }
 
   const rootHandle = await window.showDirectoryPicker({ mode: "readwrite" });

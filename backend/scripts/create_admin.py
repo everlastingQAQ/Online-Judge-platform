@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Create or update an admin user for local development."""
+"""Create or update a privileged user for local development."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from sqlalchemy import select
 
+from app.core.roles import ROLE_ADMIN
 from app.core.security import get_password_hash
 from app.db.session import SessionLocal
 from app.models.user import User
@@ -24,6 +25,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--username", default="admin", help="Admin username")
     parser.add_argument("--email", default="admin@example.com", help="Admin email")
     parser.add_argument("--password", default="admin123456", help="Admin password")
+    parser.add_argument(
+        "--super",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Mark this admin as super admin",
+    )
     return parser.parse_args()
 
 
@@ -38,20 +45,22 @@ def main() -> None:
                 username=args.username,
                 email=args.email,
                 password_hash=get_password_hash(args.password),
-                role="admin",
+                role=ROLE_ADMIN,
+                is_super_admin=args.super,
                 is_active=True,
             )
             db.add(user)
             db.commit()
-            print(f"Created admin user: {args.username}")
+            print(f"Created {'super ' if args.super else ''}admin user: {args.username}")
             return
 
         user.email = args.email
         user.password_hash = get_password_hash(args.password)
-        user.role = "admin"
+        user.role = ROLE_ADMIN
+        user.is_super_admin = args.super
         user.is_active = True
         db.commit()
-        print(f"Updated admin user: {args.username}")
+        print(f"Updated {'super ' if args.super else ''}admin user: {args.username}")
     finally:
         db.close()
 

@@ -19,6 +19,10 @@ export default defineConfig(({ mode }) => {
           target: proxyTarget,
           changeOrigin: true,
         },
+        "/public/upload": {
+          target: proxyTarget,
+          changeOrigin: true,
+        },
       },
     },
   };

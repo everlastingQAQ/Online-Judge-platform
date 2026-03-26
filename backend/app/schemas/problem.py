@@ -49,8 +49,16 @@ class ProblemRead(ProblemBase):
     id: int
     public_id: str
     created_at: datetime
+    samples: list["ProblemSampleRead"] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ProblemSampleRead(BaseModel):
+    """Public-facing sample pair."""
+
+    input: str
+    output: str
 
 
 class TestCaseRead(BaseModel):
@@ -162,4 +170,5 @@ class AdminProblemDetail(ProblemRead):
     test_cases: list[TestCaseRead] = Field(default_factory=list)
 
 
+ProblemRead.model_rebuild()
 ProblemBulkImportResult.model_rebuild()

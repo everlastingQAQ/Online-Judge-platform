@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin_user, get_current_user, get_db
 from app.core.enums import JudgeStatus, ProgrammingLanguage
+from app.core.roles import is_admin_user
 from app.models.user import User
 from app.schemas.submission import JudgeResultRead, SubmissionCreate, SubmissionDetail, SubmissionPage, SubmissionRead
 from app.services.contest_service import get_contest_by_id, is_contest_active, is_problem_in_contest, is_registered_for_contest
@@ -133,7 +134,7 @@ def read_submission(
     if submission is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
 
-    if submission.user_id != current_user.id and current_user.role != "admin":
+    if submission.user_id != current_user.id and not is_admin_user(current_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     testcase_map = {}

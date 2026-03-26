@@ -97,14 +97,14 @@ services:
     container_name: oj-demo-backend
     restart: unless-stopped
     env_file:
-      - ../backend/.env.compose.example
+      - ../backend/.env.compose
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
     volumes:
-      - ${PUBLIC_UPLOAD_HOST_DIR:-/srv/oj/public_upload}:/app/public_upload:ro
+      - ${PUBLIC_UPLOAD_HOST_DIR:-/srv/oj/public_upload}:/app/public_upload
     working_dir: /app
     command: >
       sh -c "alembic upgrade head &&
@@ -121,7 +121,7 @@ services:
     container_name: oj-demo-worker
     restart: unless-stopped
     env_file:
-      - ../backend/.env.compose.example
+      - ../backend/.env.compose
     environment:
       JUDGE_DOCKER_BINARY: /usr/bin/docker
       WORKER_CONCURRENCY: 6

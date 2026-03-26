@@ -41,6 +41,10 @@ class Problem(Base):
         back_populates="problem",
         cascade="all, delete-orphan",
     )
+    discussion_comments: Mapped[list["ProblemDiscussionComment"]] = relationship(
+        back_populates="problem",
+        cascade="all, delete-orphan",
+    )
 
     @property
     def public_id(self) -> str:

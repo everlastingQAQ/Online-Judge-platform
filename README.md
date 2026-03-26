@@ -53,6 +53,7 @@
 - [架构设计文档](/home/everlasting/Online_judge_platform/docs/architecture.md)
 - [判题回归清单](/home/everlasting/Online_judge_platform/docs/judge-regression.md)
 - [starter seccomp profile](/home/everlasting/Online_judge_platform/deploy/seccomp/oj-runner-seccomp.json)
+- [Ubuntu 部署说明](/home/everlasting/Online_judge_platform/deploy/DEPLOY_UBUNTU.md)
 - [后端说明](/home/everlasting/Online_judge_platform/backend/README.md)
 - [前端说明](/home/everlasting/Online_judge_platform/frontend/README.md)
 
@@ -70,6 +71,7 @@
 
 ```bash
 cd deploy
+cp -n ../backend/.env.compose.example ../backend/.env.compose
 mkdir -p /tmp/oj_runner
 docker compose up --build
 ```
@@ -94,6 +96,316 @@ docker compose up --build
 
 - 用户名：`admin`
 - 密码：`admin123456`
+
+## 推到 GitHub 前
+
+这个仓库已经加了 `.gitignore`，默认不会把本地数据、备份包、测试点压缩包、图片备份和真实环境变量一起上传。
+
+当前默认会忽略：
+
+- `backend/.env`
+- `frontend/.env`
+- `deploy/.env`
+- `deploy/data/*`
+- 本地 SQL / `tar.gz` / `zip` 备份
+- `oj_backup/`
+- `oj_problem.sql`
+- `test_case.tar.gz`
+
+仓库里保留了占位目录：
+
+- [deploy/data/.gitkeep](/home/everlasting/Online_judge_platform/deploy/data/.gitkeep)
+
+这样你把仓库传到 GitHub 后，部署目录结构还在，但真实数据不会被提交。
+
+### 建议你现在这样操作
+
+先检查哪些文件会被提交：
+
+```bash
+git status
+```
+
+只要确认里面没有这些内容，就可以继续：
+
+- 真实数据库备份
+- `oj_backup/`
+- `test_case/` 或测试点压缩包
+- 真实 `.env`
+- 本地构建产物
+
+然后提交：
+
+```bash
+git add .
+git commit -m "chore: prepare deployment repository"
+git push origin <你的分支名>
+```
+
+如果 `git status` 里还有不该上传的大文件，先停一下，不要直接 push。
+
+## 迁移到 Ubuntu 服务器
+
+如果你后续要把项目迁到学校 Ubuntu 服务器，想要“内容和现在基本一致”，不能只迁代码，必须把数据也一起迁走。
+
+### 必须迁移的内容
+
+1. 代码仓库
+2. PostgreSQL 数据库备份
+3. 题面图片目录
+
+如果你还保留了旧 OJ 原始备份，建议也一起带走：
+
+4. QingdaoU 导出的 `oj_problem.sql`
+5. QingdaoU 的 `test_case/` 目录
+
+说明：
+
+- 当前这套项目的正式题目、比赛、用户、提交、公告等主体数据都在 PostgreSQL 里
+- 题面图片通常在 `/public/upload/...` 对应的宿主机目录里
+- 如果你以后还要重新导题、补题或重做迁移，保留 `oj_problem.sql + test_case/` 会更稳
+
+### 推荐迁移顺序
+
+1. 在 Ubuntu 服务器上部署项目
+2. 恢复数据库
+3. 恢复图片目录
+4. 如果是从旧 QingdaoU OJ 原始备份迁入，再执行转换导入
+5. 批量修复题面图片链接
+
+### 部署前你需要准备好的文件
+
+建议你在本机先准备这几类文件，然后再传到学校 Ubuntu 服务器：
+
+1. 代码仓库
+2. 数据库备份，例如 `oj_demo.sql`
+3. 图片目录，或者图片目录压缩包
+4. 如果你还保留旧 OJ 原始数据：
+   - `oj_problem.sql`
+   - `test_case/`
+
+最稳的做法是先在源机器执行一键备份：
+
+```bash
+bash deploy/backup_data.sh /path/to/backup-root --upload-dir /path/to/upload
+```
+
+执行后，把 `backup-root/` 整个目录传到 Ubuntu 服务器。
+
+### 服务器上具体怎么做
+
+假设你已经把仓库和备份都传到了 Ubuntu 服务器：
+
+1. 克隆仓库
+
+```bash
+git clone <你的仓库地址>
+cd Online_judge_platform
+```
+
+2. 一键安装并拉起基础服务
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh
+```
+
+3. 恢复数据库
+
+```bash
+bash deploy/restore_data.sh --sql-backup /path/to/oj_demo.sql
+```
+
+4. 如果你有旧图片目录，再补图片恢复
+
+```bash
+bash deploy/restore_data.sh \
+  --upload-dir /path/to/upload \
+  --rewrite-images \
+  --replace-missing-images
+```
+
+5. 检查服务状态
+
+```bash
+cd deploy
+docker compose ps
+docker compose logs backend --tail=100
+docker compose logs worker --tail=100
+```
+
+6. 浏览器访问
+
+- 前端：`http://服务器IP:5173`
+- 后端文档：`http://服务器IP:8003/docs`
+
+### 如果你想一次装完并恢复
+
+如果你手里是当前项目的 SQL 备份，最直接的是：
+
+```bash
+sudo bash deploy/full_deploy_with_data.sh --sql-backup /path/to/oj_demo.sql
+```
+
+如果你手里还是旧 QingdaoU OJ 备份：
+
+```bash
+sudo bash deploy/full_deploy_with_data.sh \
+  --qduoj-sql /path/to/oj_problem.sql \
+  --qduoj-testcase /path/to/test_case \
+  --public-upload-dir /path/to/upload \
+  --rewrite-images \
+  --replace-missing-images \
+  --dedupe-problems
+```
+
+### 如果你想本机一条命令传到服务器并自动部署
+
+仓库里已经提供了总脚本：
+
+- [deploy/transfer_and_full_deploy.sh](/home/everlasting/Online_judge_platform/deploy/transfer_and_full_deploy.sh)
+- [deploy/transfer.env.example](/home/everlasting/Online_judge_platform/deploy/transfer.env.example)
+
+它会自动完成：
+
+1. 把当前项目代码传到 Ubuntu 服务器
+2. 把 `oj_problem.sql` 传到服务器
+3. 把 `test_case/` 传到服务器
+4. 把 `upload/` 传到服务器
+5. 在服务器上自动执行 `deploy/full_deploy_with_data.sh`
+
+最省事的用法是先复制一份本地配置：
+
+```bash
+cp deploy/transfer.env.example deploy/transfer.env
+```
+
+把里面这些值改成你自己的：
+
+- `REMOTE`
+- `REMOTE_PROJECT_DIR`
+- `REMOTE_DATA_DIR`
+- `QDUOJ_SQL`
+- `QDUOJ_TESTCASE`
+- `UPLOAD_DIR`
+
+然后以后只需要执行：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh
+```
+
+如果你不想写配置文件，也可以直接临时传参：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
+  --qduoj-sql "/home/jianges/下载/oj_problem.sql" \
+  --qduoj-testcase "/home/jianges/下载/test_case" \
+  --upload-dir "/home/jianges/下载/upload" \
+  --rewrite-images \
+  --replace-missing-images \
+  --dedupe-problems
+```
+
+如果远程项目目录不是默认的 `/home/<user>/Online_judge_platform`，可以再加：
+
+```bash
+--remote-project-dir /home/jianges/Online_judge_platform
+```
+
+如果远程数据目录想单独放，也可以再加：
+
+```bash
+--remote-data-dir /home/jianges/oj_migration
+```
+
+### 一键部署
+
+Ubuntu 服务器上直接执行：
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh
+```
+
+如果你想把“安装环境 + 拉起服务 + 恢复数据”合成一步：
+
+```bash
+sudo bash deploy/full_deploy_with_data.sh --sql-backup /path/to/oj_demo.sql
+```
+
+如果你已经有旧图片目录：
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh \
+  --public-upload-dir /path/to/upload
+```
+
+### 一键恢复数据
+
+直接恢复 SQL：
+
+```bash
+bash deploy/restore_data.sh --sql-backup /path/to/backup.sql
+```
+
+### 部署完成后建议立刻做的事
+
+1. 登录后台，确认管理员账号可用
+2. 修改管理员默认密码
+3. 抽查几道题目的题面、样例、图片和提交
+4. 检查比赛页、榜单页、讨论区是否正常
+5. 备份一次新服务器上的数据库
+
+### 一键备份当前内容
+
+源机器上可直接执行：
+
+```bash
+bash deploy/backup_data.sh /path/to/backup-root --upload-dir /path/to/upload
+```
+
+这个脚本会导出：
+
+- 当前 PostgreSQL 数据库
+- 当前图片目录归档
+- 可选的 `oj_problem.sql`
+- 可选的 `test_case/` 归档
+
+从 QingdaoU 原始备份转换并导入：
+
+```bash
+bash deploy/restore_data.sh \
+  --qduoj-sql /path/to/oj_problem.sql \
+  --qduoj-testcase /path/to/test_case
+```
+
+这两个路径直接写宿主机路径即可，脚本会自动把文件复制进 backend 容器后再转换和导入。
+
+批量修复旧图片链接和缺图：
+
+```bash
+bash deploy/restore_data.sh \
+  --upload-dir /path/to/upload \
+  --rewrite-images \
+  --replace-missing-images
+```
+
+### 关于 Judge0
+
+当前仓库已经接好了 Judge0 接口和部署编排，但是否能真正判题，取决于 Ubuntu 服务器的内核 / cgroup 环境。
+
+所以建议：
+
+- 本地开发：继续用 `docker` 判题
+- 迁到学校 Ubuntu 服务器后：再尝试切换 `judge0`
+
+切换时可直接执行：
+
+```bash
+sudo bash deploy/install_and_deploy_ubuntu.sh --judge-backend judge0
+```
+
+如果 Ubuntu 上 Judge0 仍有宿主机兼容性问题，可以继续保留 `docker` 判题，不影响系统主体功能。
 
 ## 推荐项目结构
 
@@ -173,7 +485,22 @@ docker compose up --build
 ## 常见故障排查
 
 - `permission denied while trying to connect to the docker API`
-  - 当前用户没有 Docker 权限。将用户加入 `docker` 组并重新登录，或确认 compose worker 已正确挂载 Docker socket。
+  - 当前用户没有 Docker 权限。先执行：
+  ```bash
+  sudo usermod -aG docker $USER
+  newgrp docker
+  ```
+  - 然后验证：
+  ```bash
+  docker ps
+  ```
+  - 如果还是不行，退出当前 SSH 会话重新登录一次，再执行：
+  ```bash
+  docker ps
+  ```
+  - 如果是 worker 容器里报这个错，再检查 compose 是否正确挂载了：
+    - `/var/run/docker.sock:/var/run/docker.sock`
+    - `/usr/bin/docker:/usr/bin/docker:ro`
 - `Docker CLI not found in worker environment`
   - 检查 `JUDGE_DOCKER_BINARY`，确认 worker 容器或本地环境里可执行 `docker`。
 - `invalid mount config for type "bind"`

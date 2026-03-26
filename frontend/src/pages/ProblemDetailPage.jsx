@@ -6,10 +6,11 @@ import "katex/dist/katex.min.css";
 import { EmptyState } from "../components/ui/EmptyState";
 import { useActionFeedback } from "../components/ui/ActionFeedbackProvider";
 import { PageHeader } from "../components/ui/PageHeader";
+import { ProblemDiscussionSection } from "../components/problem/ProblemDiscussionSection";
 import { SelectField } from "../components/ui/SelectField";
 import { fetchContestDetail } from "../services/contests";
 import { fetchProblemDetail } from "../services/problems";
-import { createSubmission } from "../services/submissions";
+import { createSubmission, fetchMySubmissions } from "../services/submissions";
 import { getAccessToken } from "../services/authStorage";
 import { formatLanguage } from "../utils/format";
 import { buildProblemPath } from "../utils/problemUrls";
@@ -116,11 +117,22 @@ export function ProblemDetailPage() {
   const [editorVisible, setEditorVisible] = useState(true);
   const [autoHeight, setAutoHeight] = useState(true);
   const [draftSavedAt, setDraftSavedAt] = useState("");
+  const [isDiscussionVisible, setIsDiscussionVisible] = useState(false);
   const [contestProblems, setContestProblems] = useState([]);
+  const [contestSolvedProblemIds, setContestSolvedProblemIds] = useState([]);
+  const [contestAttemptedProblemIds, setContestAttemptedProblemIds] = useState([]);
+  const [latestSubmissionDraft, setLatestSubmissionDraft] = useState(null);
   const fileInputRef = useRef(null);
   const draftLoadedRef = useRef(false);
+  const recoveredSubmissionAppliedRef = useRef(false);
   const autosaveTimerRef = useRef(null);
   const statusTimerRef = useRef(null);
+  const samples =
+    problem?.samples?.length
+      ? problem.samples
+      : problem
+        ? [{ input: problem.sample_input ?? "", output: problem.sample_output ?? "" }]
+        : [];
 
   useEffect(() => {
     let cancelled = false;
@@ -131,6 +143,8 @@ export function ProblemDetailPage() {
         if (!nextProblemKey && contestRouteId && problemLabel) {
           const contestDetail = await fetchContestDetail(contestRouteId);
           setContestProblems(contestDetail.problems ?? []);
+          setContestSolvedProblemIds(contestDetail.my_solved_problem_ids ?? []);
+          setContestAttemptedProblemIds(contestDetail.my_attempted_problem_ids ?? []);
           const matchedProblem = (contestDetail.problems ?? []).find(
             (_, index) => getContestProblemLabel(index).toUpperCase() === String(problemLabel).toUpperCase(),
           );
@@ -149,6 +163,8 @@ export function ProblemDetailPage() {
           setProblem(data);
           if (!contestRouteId) {
             setContestProblems([]);
+            setContestSolvedProblemIds([]);
+            setContestAttemptedProblemIds([]);
           }
           setError("");
         }
@@ -170,6 +186,46 @@ export function ProblemDetailPage() {
   }, [contestRouteId, problemKey, problemLabel]);
 
   useEffect(() => {
+    setIsDiscussionVisible(false);
+  }, [contestId, problem?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadLatestSubmissionDraft() {
+      if (!problem?.id || !getAccessToken()) {
+        setLatestSubmissionDraft(null);
+        recoveredSubmissionAppliedRef.current = false;
+        return;
+      }
+
+      try {
+        const payload = await fetchMySubmissions({
+          problem_id: problem.id,
+          contest_id: contestId ? Number(contestId) : undefined,
+          page: 1,
+          page_size: 1,
+        });
+        if (cancelled) {
+          return;
+        }
+        setLatestSubmissionDraft(payload.items?.[0] ?? null);
+        recoveredSubmissionAppliedRef.current = false;
+      } catch (_) {
+        if (!cancelled) {
+          setLatestSubmissionDraft(null);
+          recoveredSubmissionAppliedRef.current = false;
+        }
+      }
+    }
+
+    loadLatestSubmissionDraft();
+    return () => {
+      cancelled = true;
+    };
+  }, [contestId, problem?.id]);
+
+  useEffect(() => {
     const draftProblemKey = String(problem?.id ?? problemKey ?? "");
     if (!draftProblemKey || typeof window === "undefined") {
       return;
@@ -180,6 +236,25 @@ export function ProblemDetailPage() {
     try {
       const rawDraft = window.localStorage.getItem(getDraftStorageKey(draftProblemKey, language));
       if (!rawDraft) {
+        if (
+          latestSubmissionDraft &&
+          !recoveredSubmissionAppliedRef.current &&
+          latestSubmissionDraft.problem_id === Number(draftProblemKey)
+        ) {
+          if (latestSubmissionDraft.language !== language) {
+            setLanguage(latestSubmissionDraft.language);
+            return;
+          }
+
+          setSourceCode(latestSubmissionDraft.source_code ?? "");
+          setDraftSavedAt("");
+          recoveredSubmissionAppliedRef.current = true;
+          if (latestSubmissionDraft.source_code) {
+            setEditorStatus(`已恢复最近一次提交代码（${formatLanguage(latestSubmissionDraft.language)}）。`);
+          }
+          return;
+        }
+
         setSourceCode("");
         setDraftSavedAt("");
         return;
@@ -199,7 +274,7 @@ export function ProblemDetailPage() {
     } finally {
       draftLoadedRef.current = true;
     }
-  }, [language, problem?.id, problemKey]);
+  }, [language, latestSubmissionDraft, problem?.id, problemKey]);
 
   useEffect(() => () => {
     if (autosaveTimerRef.current) {
@@ -403,19 +478,33 @@ export function ProblemDetailPage() {
   };
   const editorHeight = autoHeight ? Math.max(codeStats.lines * 28 + 36, 420) : 520;
 
+  function handleShowDiscussion() {
+    setIsDiscussionVisible(true);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.getElementById("problem-discussion")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+  }
+
   return (
     <div className="grid gap-6">
       <section className="panel p-8">
         <PageHeader
           eyebrow={`Problem ${problem.public_id ?? problem.id}`}
           title={problem.title}
-          description={`难度：${problem.difficulty} · 时间限制：${problem.time_limit_ms} ms · 内存限制：${problem.memory_limit_mb} MB`}
+          description={`难度：${problem.difficulty}`}
           actions={
             <div className="flex flex-wrap gap-3">
               {contestId ? (
                 <Link className="ghost-button" to={`/contests/${contestId}/leaderboard`}>
                   比赛排名
                 </Link>
+              ) : null}
+              {!contestId ? (
+                <button className="ghost-button" type="button" onClick={handleShowDiscussion}>
+                  讨论
+                </button>
               ) : null}
               <Link className="ghost-button" to={contestId ? `/contests/${contestId}` : "/problems"}>
                 {contestId ? "返回比赛" : "返回题库"}
@@ -424,20 +513,31 @@ export function ProblemDetailPage() {
           }
         />
 
+        <div className="mb-6 text-sm text-[color:var(--theme-text-muted)]">
+          时间限制：{problem.time_limit_ms} ms · 内存限制：{problem.memory_limit_mb} MB
+        </div>
+
         {contestId && contestProblems.length ? (
           <div className="mb-6 flex flex-wrap gap-2">
             {contestProblems.map((contestProblem, index) => {
               const label = getContestProblemLabel(index);
               const isActive = String(label).toUpperCase() === String(problemLabel ?? "").toUpperCase();
+              const isSolved = contestSolvedProblemIds.includes(contestProblem.id);
+              const isAttempted = contestAttemptedProblemIds.includes(contestProblem.id);
               return (
                 <Link
                   key={`${contestProblem.id}-${label}`}
                   to={buildContestProblemPath(contestId, label)}
                   className={[
                     "inline-flex h-10 min-w-10 items-center justify-center rounded-2xl border px-4 text-sm font-semibold transition",
+                    isSolved
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      : isAttempted
+                        ? "border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                        : "border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] text-[color:var(--theme-text-muted)]",
                     isActive
-                      ? "border-[color:var(--theme-accent-border)] bg-[color:var(--theme-accent-surface)] text-[color:var(--theme-title)]"
-                      : "border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] text-[color:var(--theme-text)] hover:border-[color:var(--theme-accent-border)] hover:bg-[color:var(--theme-hover-bg)]",
+                      ? "ring-2 ring-[color:var(--theme-accent-border)] ring-offset-0"
+                      : "hover:border-[color:var(--theme-accent-border)] hover:bg-[color:var(--theme-hover-bg)] hover:text-[color:var(--theme-title)]",
                   ].join(" ")}
                   title={contestProblem.title}
                 >
@@ -448,7 +548,7 @@ export function ProblemDetailPage() {
           </div>
         ) : null}
 
-        <div className="grid gap-6 text-sm leading-7 text-[color:var(--theme-text)]">
+        <div className="grid gap-6 text-base leading-8 text-[color:var(--theme-text)]">
           {problem.tags?.length ? (
             <div className="flex flex-wrap gap-2">
               {problem.tags.map((tag) => (
@@ -474,50 +574,53 @@ export function ProblemDetailPage() {
             <h2 className="mb-2 text-lg font-semibold text-[color:var(--theme-title)]">输出描述</h2>
             <ProblemStatementBlock content={problem.output_description} />
           </div>
-          <div className="problem-sample-grid">
-            <div className="problem-sample-card">
-              <div className="problem-sample-card-header">
-                <div>
-                  <div className="problem-sample-card-kicker">Sample Input</div>
+          {samples.map((sample, index) => {
+            const sampleNumber = samples.length > 1 ? ` ${index + 1}` : "";
+            const inputKey = `input-${index}`;
+            const outputKey = `output-${index}`;
+            return (
+              <div key={`${inputKey}-${outputKey}`} className="problem-sample-grid">
+                <div className="problem-sample-card">
+                  <div className="problem-sample-card-header">
+                    <div>
+                      <div className="problem-sample-card-kicker">{`Sample Input${sampleNumber}`}</div>
+                    </div>
+                    <button
+                      className="problem-sample-copy"
+                      onClick={() => copyText(sample.input, inputKey, "样例输入已复制。")}
+                      type="button"
+                    >
+                      {copiedSample === inputKey ? "已复制" : "复制"}
+                    </button>
+                  </div>
+                  <pre className="problem-sample-code">{sample.input}</pre>
                 </div>
-                <button
-                  className="problem-sample-copy"
-                  onClick={() => copyText(problem.sample_input, "input", "样例输入已复制。")}
-                  type="button"
-                >
-                  {copiedSample === "input" ? "已复制" : "复制"}
-                </button>
-              </div>
-              <pre className="problem-sample-code">{problem.sample_input}</pre>
-            </div>
-            <div className="problem-sample-card">
-              <div className="problem-sample-card-header">
-                <div>
-                  <div className="problem-sample-card-kicker">Sample Output</div>
+                <div className="problem-sample-card">
+                  <div className="problem-sample-card-header">
+                    <div>
+                      <div className="problem-sample-card-kicker">{`Sample Output${sampleNumber}`}</div>
+                    </div>
+                    <button
+                      className="problem-sample-copy"
+                      onClick={() => copyText(sample.output, outputKey, "样例输出已复制。")}
+                      type="button"
+                    >
+                      {copiedSample === outputKey ? "已复制" : "复制"}
+                    </button>
+                  </div>
+                  <pre className="problem-sample-code">{sample.output}</pre>
                 </div>
-                <button
-                  className="problem-sample-copy"
-                  onClick={() => copyText(problem.sample_output, "output", "样例输出已复制。")}
-                  type="button"
-                >
-                  {copiedSample === "output" ? "已复制" : "复制"}
-                </button>
               </div>
-              <pre className="problem-sample-code">{problem.sample_output}</pre>
-            </div>
-          </div>
+            );
+          })}
         </div>
       </section>
 
       <section className="panel p-8">
         <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="text-xs font-semibold uppercase tracking-[0.28em] text-[color:var(--theme-accent-soft)]">Submit</div>
+            <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[color:var(--theme-accent-soft)]">Submit</div>
             <h2 className="mt-2 text-2xl font-semibold text-[color:var(--theme-title)]">提交</h2>
-            <p className="mt-3 text-sm leading-6 text-[color:var(--theme-text)]">
-              使用现有 backend 提交接口。提交成功后会自动跳转到提交详情页，并轮询展示状态变化。
-              {contestId ? " 当前提交会被记入对应比赛。" : ""}
-            </p>
           </div>
           <button
             className="ghost-button px-3 py-2 text-xs"
@@ -598,14 +701,6 @@ export function ProblemDetailPage() {
             </div>
           </div>
 
-          <label className="grid gap-2">
-            <span className="text-sm text-[color:var(--theme-text)]">提交说明</span>
-            <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-4 py-3 text-sm leading-6 text-[color:var(--theme-text-muted)]">
-              提交成功后会跳转到提交详情页，判题状态会在详情页中持续更新。
-              {contestId ? " 当前提交会被记入对应比赛。" : ""}
-            </div>
-          </label>
-
           {submitError ? <div className="rounded-2xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-700 dark:text-rose-200">{submitError}</div> : null}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -618,6 +713,15 @@ export function ProblemDetailPage() {
           </div>
         </div>
       </section>
+
+      {!contestId ? (
+        <ProblemDiscussionSection
+          problemRef={problem.public_id ?? problem.id}
+          loginPath={buildProblemPath(problem, contestId ? `contestId=${contestId}` : "")}
+          isVisible={isDiscussionVisible}
+          onToggleVisibility={setIsDiscussionVisible}
+        />
+      ) : null}
     </div>
   );
 }

@@ -312,8 +312,8 @@ def get_accepted_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | 
 
 
 def get_wrong_answer_trend(db: Session, *, hours: int = 24) -> list[dict[str, int | str]]:
-    """Return hourly WA submission counts for the recent time window."""
-    return _build_status_trend(db, statuses=(JudgeStatus.WA,), hours=hours)
+    """Return hourly non-AC submission counts for the recent time window."""
+    return get_failure_trend(db, hours=hours)
 
 
 def retry_submission(db: Session, submission_id: int) -> Submission | None:

@@ -124,7 +124,7 @@ export function AdminContestSnapshotPage() {
                   <th className="px-4 py-3 text-right">Solved</th>
                   <th className="px-4 py-3 text-right">Penalty</th>
                   {problemHeaders.map((problem) => (
-                    <th key={problem.problemId} className="px-3 py-3 text-center">
+                    <th key={problem.problemId} className="border-l border-[color:var(--theme-panel-border)] px-3 py-3 text-center">
                       <div title={`${problem.title} / ${problem.slug}`}>{problem.label}</div>
                     </th>
                   ))}
@@ -141,7 +141,7 @@ export function AdminContestSnapshotPage() {
                     <td className="px-4 py-4 text-right font-semibold text-[color:var(--theme-title)]">{entry.solved_count}</td>
                     <td className="px-4 py-4 text-right font-semibold text-[color:var(--theme-title)]">{entry.penalty_minutes}</td>
                     {entry.problems.map((problem) => (
-                      <td key={problem.problem_id} className="px-3 py-4 align-middle">
+                      <td key={problem.problem_id} className="border-l border-[color:var(--theme-panel-border)] px-3 py-4 align-middle">
                         {renderProblemCell(problem)}
                       </td>
                     ))}

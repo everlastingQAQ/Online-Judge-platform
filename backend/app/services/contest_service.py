@@ -260,6 +260,19 @@ def get_contest_user_solved_problem_ids(db: Session, contest_id: int, user_id: i
     return [int(problem_id) for problem_id in db.scalars(statement)]
 
 
+def get_contest_user_attempted_problem_ids(db: Session, contest_id: int, user_id: int) -> list[int]:
+    """Return attempted problem ids for one user inside one contest."""
+    statement = (
+        select(Submission.problem_id)
+        .where(
+            Submission.contest_id == contest_id,
+            Submission.user_id == user_id,
+        )
+        .group_by(Submission.problem_id)
+    )
+    return [int(problem_id) for problem_id in db.scalars(statement)]
+
+
 def get_contest_leaderboard(db: Session, contest: Contest) -> ContestLeaderboardResponse:
     """Build a contest leaderboard from local submissions."""
     frozen = is_contest_frozen(contest)
@@ -487,3 +500,9 @@ def relock_contest_scoreboard(db: Session, contest: Contest) -> Contest:
     contest.scoreboard_released_at = None
     db.commit()
     return get_contest_by_id(db, contest.id)
+
+
+def delete_contest(db: Session, contest: Contest) -> None:
+    """Delete one contest."""
+    db.delete(contest)
+    db.commit()
