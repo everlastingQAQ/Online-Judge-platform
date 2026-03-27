@@ -15,12 +15,14 @@ from app.schemas.user import (
     AdminUserImportResult,
     AdminUserListItem,
     AdminUserUpdate,
+    UserActionMessage,
 )
 from app.services.admin_user_service import (
     bulk_set_admin_users_active,
     count_active_super_admins,
     create_admin_managed_user,
     create_imported_users,
+    delete_admin_managed_user,
     generate_admin_managed_users,
     get_admin_user_by_id,
     list_admin_users,
@@ -170,3 +172,25 @@ def bulk_update_admin_users_active(
         "updated_count": len(updated),
         "is_active": payload.is_active,
     }
+
+
+@router.delete("/{user_id}", response_model=UserActionMessage)
+def delete_admin_user(
+    user_id: int,
+    current_admin: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+) -> UserActionMessage:
+    """Delete one account from admin panel."""
+    if user_id == current_admin.id:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="不能删除当前管理员自己")
+
+    user = get_admin_user_by_id(db, user_id)
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    _ensure_super_admin_can_manage_target(current_admin, user)
+
+    if user.is_super_admin and user.is_active and count_active_super_admins(db) <= 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="系统至少需要保留一个启用中的 super 管理员")
+
+    delete_admin_managed_user(db, user)
+    return UserActionMessage(message="用户已删除")

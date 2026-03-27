@@ -11,6 +11,7 @@ from time import time
 from urllib.parse import quote
 
 from PIL import Image, ImageOps
+import requests
 
 AVATAR_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 AVATAR_UPLOAD_MAX_BYTES = 512 * 1024
@@ -43,6 +44,8 @@ LEGACY_AVATAR_KEYS = {
 }
 UPLOAD_SUBDIR = "avatars"
 UPLOAD_PREFIX = "/avatars/"
+MINECRAFT_CACHE_SUBDIR = "minecraft"
+MINECRAFT_PFP_URL_TEMPLATE = "https://www.minecraftpfp.com/api/pfp/{avatar_name}.png"
 CONTENT_TYPE_TO_EXT = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
@@ -181,6 +184,39 @@ def write_default_avatar_file(*, public_upload_dir: str, public_upload_url_prefi
     )
     file_path.write_text(_build_default_avatar_svg(seed), encoding="utf-8")
     return public_path
+
+
+def build_cached_minecraft_avatar_path(*, public_upload_dir: str, public_upload_url_prefix: str, avatar_name: str) -> tuple[Path, str]:
+    """Build filesystem and public URL paths for one cached minecraft avatar image."""
+    avatar_dir = Path(public_upload_dir) / UPLOAD_SUBDIR / MINECRAFT_CACHE_SUBDIR
+    avatar_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{avatar_name}.png"
+    file_path = avatar_dir / filename
+    public_path = f"{public_upload_url_prefix.rstrip('/')}{UPLOAD_PREFIX}{MINECRAFT_CACHE_SUBDIR}/{quote(filename)}"
+    return file_path, public_path
+
+
+def fetch_and_cache_minecraft_avatar(*, public_upload_dir: str, public_upload_url_prefix: str, avatar_name: str) -> tuple[Path, str]:
+    """Fetch one minecraftpfp avatar into local storage when it is not cached yet."""
+    normalized_name = sanitize_avatar_name(avatar_name)
+    if not normalized_name:
+        raise ValueError("Avatar name must be 1-16 letters, digits, or underscores")
+
+    file_path, public_path = build_cached_minecraft_avatar_path(
+        public_upload_dir=public_upload_dir,
+        public_upload_url_prefix=public_upload_url_prefix,
+        avatar_name=normalized_name,
+    )
+    if file_path.exists():
+        return file_path, public_path
+
+    response = requests.get(
+        MINECRAFT_PFP_URL_TEMPLATE.format(avatar_name=quote(normalized_name)),
+        timeout=15,
+    )
+    response.raise_for_status()
+    file_path.write_bytes(response.content)
+    return file_path, public_path
 
 
 def remove_uploaded_avatar_file(public_upload_dir: str, avatar_value: str | None) -> None:

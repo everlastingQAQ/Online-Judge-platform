@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.core.enums import DifficultyLevel, JudgeStatus, ProgrammingLanguage
-from app.models import BlogComment, BlogPost, BlogPostLike, Contest, ContestAnnouncement, ContestParticipant, ContestProblem, JudgeResult, Problem, ProblemDiscussionComment, ProblemDiscussionCommentLike, Submission, TestCase
+from app.models import BlogComment, BlogPost, BlogPostLike, Contest, ContestAnnouncement, ContestParticipant, ContestProblem, JudgeResult, Problem, ProblemDiscussionComment, ProblemDiscussionCommentLike, ProblemTag, ProblemTagAssignment, Submission, TestCase
+from app.services.problem_tag_service import parse_problem_tags
 
 
 def create_problem(
@@ -34,6 +35,14 @@ def create_problem(
         memory_limit_mb=128,
     )
     db_session.add(problem)
+    db_session.flush()
+    for sort_order, tag_name in enumerate(parse_problem_tags(tags_raw)):
+        tag = db_session.query(ProblemTag).filter_by(name=tag_name).first()
+        if tag is None:
+            tag = ProblemTag(name=tag_name)
+            db_session.add(tag)
+            db_session.flush()
+        db_session.add(ProblemTagAssignment(problem_id=problem.id, tag_id=tag.id, sort_order=sort_order))
     db_session.commit()
     return problem
 

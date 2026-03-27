@@ -46,6 +46,29 @@ export function resolveAvatarName(avatarKey, username) {
   return sanitizeAvatarName(username) || "Notch";
 }
 
+function buildDefaultAvatarSvg(seed) {
+  const normalizedSeed = String(seed ?? "").trim() || "OJ";
+  const label = normalizedSeed.slice(0, 2).toUpperCase();
+  const hue = [...normalizedSeed].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360;
+  const accent = (hue + 28) % 360;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="hsl(${hue} 78% 48%)"/>
+      <stop offset="100%" stop-color="hsl(${accent} 74% 34%)"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="64" fill="url(#bg)"/>
+  <circle cx="196" cy="60" r="22" fill="rgba(255,255,255,0.72)"/>
+  <rect x="66" y="74" width="124" height="124" rx="36" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="5"/>
+  <text x="128" y="146" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="72" font-weight="700" fill="white">${label}</text>
+</svg>`;
+}
+
+function buildDefaultAvatarDataUrl(seed) {
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(buildDefaultAvatarSvg(seed))}`;
+}
+
 function resolveAvatarBaseOrigin() {
   const uploadBase = String(import.meta.env.VITE_PUBLIC_UPLOAD_BASE_URL ?? "");
   if (/^https?:\/\//i.test(uploadBase)) {
@@ -58,6 +81,15 @@ function resolveAvatarBaseOrigin() {
   return "";
 }
 
+function resolveApiBaseUrl() {
+  const raw = String(import.meta.env.VITE_API_BASE_URL ?? "/api");
+  const normalized = raw.endsWith("/") ? raw.slice(0, -1) : raw;
+  if (/^https?:\/\//i.test(normalized)) {
+    return normalized.endsWith("/api") ? normalized : `${normalized}/api`;
+  }
+  return normalized === "/api" ? "/api" : (normalized.endsWith("/api") ? normalized : `${normalized}/api`);
+}
+
 export function buildAvatarUrl(avatarKey, username) {
   if (String(avatarKey ?? "").startsWith("/public/upload/")) {
     return `${resolveAvatarBaseOrigin()}${avatarKey}`;
@@ -66,5 +98,5 @@ export function buildAvatarUrl(avatarKey, username) {
     return avatarKey;
   }
   const avatarName = resolveAvatarName(avatarKey, username);
-  return `https://www.minecraftpfp.com/api/pfp/${encodeURIComponent(avatarName)}.png`;
+  return `${resolveApiBaseUrl()}/avatars/minecraft/${encodeURIComponent(avatarName)}.png`;
 }

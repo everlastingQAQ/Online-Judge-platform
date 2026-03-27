@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     judge_worker_heartbeat_key: str = "oj:judge_worker_heartbeat"
     judge_worker_heartbeat_interval_seconds: int = 5
     judge_worker_heartbeat_timeout_seconds: int = 20
+    judge0_active_submission_key: str = "oj:judge0_active_submissions"
+    judge0_active_submission_ttl_seconds: int = 300
 
     judge_backend: str = "docker"
     judge_docker_binary: str = "docker"
@@ -67,7 +69,17 @@ class Settings(BaseSettings):
     judge_seccomp_profile_path: str = ""
     judge0_base_url: str = "http://127.0.0.1:2358"
     judge0_wait_timeout_seconds: int = 180
+    judge0_poll_interval_seconds: float = 0.2
+    judge0_batch_tokens_per_request: int = 16
+    judge0_multifile_max_cpu_time_seconds: float = 15.0
+    judge0_multifile_max_wall_time_seconds: float = 20.0
+    judge0_submission_probe_batch_size: int = 1
+    judge0_submission_conservative_batch_size: int = 2
+    judge0_submission_parallel_batch_size: int = 16
+    judge0_fast_lane_queue_threshold: int = 0
+    judge0_fast_lane_active_submission_threshold: int = 1
     judge0_api_token: str = ""
+    contest_leaderboard_cache_seconds: int = 15
 
     domjudge_enabled: bool = False
     domjudge_base_url: str = "http://127.0.0.1:12345/domjudge/api"

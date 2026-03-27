@@ -8,6 +8,7 @@ from string import ascii_letters, digits
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.roles import ROLE_ADMIN
 from app.core.security import get_password_hash
 from app.models.user import User
@@ -20,7 +21,7 @@ from app.schemas.user import (
     AdminUserListItem,
     AdminUserUpdate,
 )
-from app.services.avatar_service import pick_default_avatar_key, resolve_avatar_name
+from app.services.avatar_service import pick_default_avatar_key, remove_uploaded_avatar_file, resolve_avatar_name
 from app.services.user_service import get_user_by_email, get_user_by_username
 
 
@@ -127,6 +128,14 @@ def bulk_set_admin_users_active(
 
     db.commit()
     return list(db.scalars(select(User).where(User.id.in_(user_ids)).order_by(User.created_at.desc(), User.id.desc())))
+
+
+def delete_admin_managed_user(db: Session, user: User) -> None:
+    """Delete one user account from admin panel."""
+    avatar_key = user.avatar_key
+    db.delete(user)
+    db.commit()
+    remove_uploaded_avatar_file(settings.public_upload_dir, avatar_key)
 
 
 def validate_admin_user_import(db: Session, items: list[AdminUserImportItem]) -> list[AdminUserImportErrorItem]:

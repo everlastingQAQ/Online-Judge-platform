@@ -126,7 +126,7 @@ function getLanguageExtension(language) {
   return cpp();
 }
 
-export function SubmissionCodeViewer({ value, language, height }) {
+export function SubmissionCodeViewer({ value, language, height = 420 }) {
   const { theme } = useTheme();
 
   const extensions = useMemo(() => {

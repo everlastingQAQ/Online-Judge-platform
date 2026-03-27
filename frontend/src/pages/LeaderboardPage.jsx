@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { AvatarBadge } from "../components/user/AvatarBadge";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Pagination } from "../components/ui/Pagination";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -56,7 +57,7 @@ export function LeaderboardPage() {
       <PageHeader
         eyebrow="Leaderboard"
         title="排行榜"
-        description="当前榜单按过题数排序，展示提交数、通过率和近 30 日提交数。"
+        description="当前榜单按过题数、通过率、近 30 日提交数依次排序，展示提交数、通过率和近 30 日提交数。"
       />
 
       {isLoading ? (
@@ -74,7 +75,8 @@ export function LeaderboardPage() {
 
           <div className="overflow-x-auto">
             <div className="min-w-[860px]">
-              <div className="mb-3 grid grid-cols-[0.5fr_1.5fr_0.9fr_0.9fr_0.9fr_1fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">
+              <div className="mb-3 grid grid-cols-[72px_0.5fr_1.5fr_0.9fr_0.9fr_0.9fr_1fr] gap-4 px-5 py-3 text-xs font-semibold uppercase tracking-[0.24em] text-[color:var(--theme-text-muted)]">
+                <span>头像</span>
                 <span>排名</span>
                 <span>用户</span>
                 <span>过题数</span>
@@ -87,8 +89,11 @@ export function LeaderboardPage() {
                 {paginatedItems.map((entry) => (
                   <div
                     key={entry.user_id}
-                    className="grid grid-cols-[0.5fr_1.5fr_0.9fr_0.9fr_0.9fr_1fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-5 py-4"
+                    className="grid grid-cols-[72px_0.5fr_1.5fr_0.9fr_0.9fr_0.9fr_1fr] items-center gap-4 rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-5 py-4"
                   >
+                    <div className="flex items-center">
+                      <AvatarBadge avatarKey={entry.avatar_key} username={entry.username} size={44} className="rounded-2xl" />
+                    </div>
                     <div className="text-xl font-semibold text-[color:var(--theme-accent-soft)]">#{entry.rank}</div>
                     <Link
                       to={`/users/${encodeURIComponent(entry.username)}`}

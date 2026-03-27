@@ -6,17 +6,27 @@ import { registerUser } from "../services/auth";
 
 export function RegisterPage() {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ username: "", email: "", password: "" });
+  const [form, setForm] = useState({ username: "", email: "", password: "", confirm_password: "" });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError("");
+
+    if (form.password !== form.confirm_password) {
+      setError("两次输入的密码不一致");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      await registerUser(form);
+      await registerUser({
+        username: form.username,
+        email: form.email,
+        password: form.password,
+      });
       navigate("/login", { replace: true });
     } catch (submitError) {
       setError(submitError.message);
@@ -63,6 +73,17 @@ export function RegisterPage() {
               placeholder="至少 6 位"
               value={form.password}
               onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+            />
+          </label>
+
+          <label className="grid gap-2">
+            <span className="text-sm text-slate-300">确认密码</span>
+            <input
+              className="input-field"
+              type="password"
+              placeholder="请再次输入密码"
+              value={form.confirm_password}
+              onChange={(event) => setForm((current) => ({ ...current, confirm_password: event.target.value }))}
             />
           </label>
 

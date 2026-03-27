@@ -247,7 +247,7 @@ export function AdminContestProblemsPage() {
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <input checked={checked} onChange={() => toggleProblem(problem.id)} type="checkbox" />
+                  <input className="admin-selection-checkbox" checked={checked} onChange={() => toggleProblem(problem.id)} type="checkbox" />
                   {checked ? (
                     <span className="inline-flex min-w-9 items-center justify-center rounded-full bg-[color:var(--theme-tab-active-bg)] px-3 py-1 text-xs font-semibold text-[color:var(--theme-tab-active-text)]">
                       #{selectedIndex + 1}

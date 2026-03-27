@@ -13,10 +13,13 @@ QDUOJ_SQL=""
 QDUOJ_TESTCASE=""
 UPLOAD_DIR=""
 SQL_BACKUP=""
-JUDGE_BACKEND="docker"
+JUDGE_BACKEND="judge0"
+JUDGE0_WORKER_REPLICAS=1
 ADMIN_USERNAME="admin"
 ADMIN_EMAIL="admin@example.com"
 ADMIN_PASSWORD="admin123456"
+IMPORT_PROJECT_PACKAGES=1
+REMOTE_PROJECT_PACKAGE_DIR=""
 RUN_REWRITE_IMAGES=0
 RUN_REPLACE_MISSING_IMAGES=0
 RUN_DEDUPE_PROBLEMS=0
@@ -31,10 +34,14 @@ Options:
   --remote USER@HOST                Remote SSH target. Required.
   --remote-project-dir PATH         Remote project directory. Default: ~/Online_judge_platform
   --remote-data-dir PATH            Remote migration data directory. Default: ~/oj_migration
-  --judge-backend docker|judge0     Judge backend to deploy. Default: docker
+  --judge-backend docker|judge0     Judge backend to deploy. Default: judge0
+  --judge0-worker-replicas N        Judge0 worker replica count. Default: 1
   --admin-username NAME             Admin username for remote deploy
   --admin-email EMAIL               Admin email for remote deploy
   --admin-password PASSWORD         Admin password for remote deploy
+  --import-project-packages         Import problem packages already stored inside the uploaded repository. Default: on.
+  --no-import-project-packages      Skip importing repository problem packages.
+  --remote-project-package-dir PATH Remote repository package directory. Defaults to auto-detect.
   --sql-backup PATH                 Local SQL backup to upload and restore directly
   --qduoj-sql PATH                  Local QingdaoU oj_problem.sql to upload
   --qduoj-testcase PATH             Local QingdaoU test_case directory to upload
@@ -49,6 +56,7 @@ Examples:
 
   bash deploy/transfer_and_full_deploy.sh \
     --remote acm@10.0.0.8 \
+    --judge-backend judge0 \
     --qduoj-sql /home/acm/oj_problem.sql \
     --qduoj-testcase /home/acm/test_case \
     --upload-dir /home/acm/upload \
@@ -97,9 +105,13 @@ while [[ $# -gt 0 ]]; do
     --remote-project-dir) REMOTE_PROJECT_DIR="$2"; shift 2 ;;
     --remote-data-dir) REMOTE_DATA_DIR="$2"; shift 2 ;;
     --judge-backend) JUDGE_BACKEND="$2"; shift 2 ;;
+    --judge0-worker-replicas) JUDGE0_WORKER_REPLICAS="$2"; shift 2 ;;
     --admin-username) ADMIN_USERNAME="$2"; shift 2 ;;
     --admin-email) ADMIN_EMAIL="$2"; shift 2 ;;
     --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
+    --import-project-packages) IMPORT_PROJECT_PACKAGES=1; shift ;;
+    --no-import-project-packages) IMPORT_PROJECT_PACKAGES=0; shift ;;
+    --remote-project-package-dir) REMOTE_PROJECT_PACKAGE_DIR="$2"; shift 2 ;;
     --sql-backup) SQL_BACKUP="$2"; shift 2 ;;
     --qduoj-sql) QDUOJ_SQL="$2"; shift 2 ;;
     --qduoj-testcase) QDUOJ_TESTCASE="$2"; shift 2 ;;
@@ -223,7 +235,14 @@ if [[ -n "${UPLOAD_DIR}" ]]; then
 fi
 
 REMOTE_CMD="cd $(quote "${REMOTE_PROJECT_DIR}") && sudo bash deploy/full_deploy_with_data.sh --judge-backend $(quote "${JUDGE_BACKEND}") --admin-username $(quote "${ADMIN_USERNAME}") --admin-email $(quote "${ADMIN_EMAIL}") --admin-password $(quote "${ADMIN_PASSWORD}")"
+REMOTE_CMD+=" --judge0-worker-replicas $(quote "${JUDGE0_WORKER_REPLICAS}")"
 
+if [[ "${IMPORT_PROJECT_PACKAGES}" -eq 1 ]]; then
+  REMOTE_CMD+=" --import-project-packages"
+fi
+if [[ -n "${REMOTE_PROJECT_PACKAGE_DIR}" ]]; then
+  REMOTE_CMD+=" --project-package-dir $(quote "${REMOTE_PROJECT_PACKAGE_DIR}")"
+fi
 if [[ -n "${REMOTE_UPLOAD_DIR}" ]]; then
   REMOTE_CMD+=" --public-upload-dir $(quote "${REMOTE_UPLOAD_DIR}")"
 fi

@@ -74,14 +74,31 @@ site/
 /backend/public_upload/
 
 # Local data and backups
+/problem_packages/*
+!/problem_packages/.gitkeep
 /deploy/data/*
 !/deploy/data/.gitkeep
 !/deploy/data/sql/
 !/deploy/data/sql/.gitkeep
+/deploy/data/sql/*
+!/deploy/data/sql/.gitkeep
 !/deploy/data/import_root/
+!/deploy/data/import_root/.gitkeep
+/deploy/data/import_root/*
 !/deploy/data/import_root/.gitkeep
 !/deploy/data/upload/
 !/deploy/data/upload/.gitkeep
+/deploy/data/upload/*
+!/deploy/data/upload/.gitkeep
+!/deploy/data/upload/avatars/
+!/deploy/data/upload/avatars/.gitkeep
+!/deploy/data/upload/avatars/minecraft/
+!/deploy/data/upload/avatars/minecraft/.gitkeep
+/deploy/data/upload/avatars/*
+!/deploy/data/upload/avatars/.gitkeep
+!/deploy/data/upload/avatars/minecraft/
+/deploy/data/upload/avatars/minecraft/*
+!/deploy/data/upload/avatars/minecraft/.gitkeep
 /deploy/*.sql
 /deploy/*.sql.gz
 /deploy/*.tar

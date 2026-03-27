@@ -35,9 +35,11 @@ services:
 
   judge0-worker:
     image: judge0/judge0:latest
-    container_name: oj-judge0-worker
     restart: unless-stopped
-    command: ["./scripts/workers"]
+    command:
+      - bash
+      - -lc
+      - COUNT=${JUDGE0_INTERNAL_WORKERS:-1} ./scripts/workers
     env_file:
       - ./judge0.conf
     volumes:
@@ -110,7 +112,7 @@ services:
       sh -c "alembic upgrade head &&
       python scripts/create_admin.py &&
       python scripts/seed_demo_data.py &&
-      uvicorn app.main:app --host 0.0.0.0 --port 8000"
+      uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers $${APP_SERVER_WORKERS:-4}"
     ports:
       - "8003:8000"
 
@@ -118,13 +120,15 @@ services:
     build:
       context: ..
       dockerfile: worker/Dockerfile
+      args:
+        INSTALL_DOCKER_CLI: ${WORKER_INSTALL_DOCKER_CLI:-1}
     container_name: oj-demo-worker
     restart: unless-stopped
     env_file:
       - ../backend/.env.compose
     environment:
       JUDGE_DOCKER_BINARY: /usr/bin/docker
-      WORKER_CONCURRENCY: 6
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-1}
     depends_on:
       db:
         condition: service_healthy

@@ -736,6 +736,9 @@ a.ghost-button:active,
   display: block;
 }
 
+.home-title-main {
+}
+
 .home-title-inline {
   max-width: none;
   display: flex;
@@ -857,6 +860,12 @@ a.ghost-button:active,
   flex-direction: column;
   justify-content: space-between;
   min-height: 100%;
+}
+
+.admin-selection-checkbox {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--theme-accent-soft);
 }
 
 .home-feature-item {

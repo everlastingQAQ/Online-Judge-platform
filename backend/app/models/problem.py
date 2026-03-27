@@ -3,7 +3,8 @@
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import BigInteger, DateTime, Integer, String, Text
+from sqlalchemy import BigInteger, DateTime, Integer, String, Text, inspect
+from sqlalchemy.orm.attributes import NO_VALUE
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.enums import DifficultyLevel
@@ -45,6 +46,11 @@ class Problem(Base):
         back_populates="problem",
         cascade="all, delete-orphan",
     )
+    tag_links: Mapped[list["ProblemTagAssignment"]] = relationship(
+        back_populates="problem",
+        cascade="all, delete-orphan",
+        order_by="ProblemTagAssignment.sort_order",
+    )
 
     @property
     def public_id(self) -> str:
@@ -57,10 +63,17 @@ class Problem(Base):
     @property
     def tags(self) -> list[str]:
         """Return normalized problem tags."""
+        tag_links_attr = inspect(self).attrs.tag_links
+        if tag_links_attr.loaded_value is not NO_VALUE:
+            return [link.tag.name for link in self.tag_links if link.tag and link.tag.name]
+
+        tag_names = [link.tag.name for link in self.tag_links if link.tag and link.tag.name]
+        if tag_names:
+            return tag_names
         try:
             parsed = json.loads(self.tags_raw or "[]")
         except json.JSONDecodeError:
             return []
         if not isinstance(parsed, list):
             return []
-        return [str(item) for item in parsed if str(item).strip()]
+        return [str(item).strip() for item in parsed if str(item).strip()]

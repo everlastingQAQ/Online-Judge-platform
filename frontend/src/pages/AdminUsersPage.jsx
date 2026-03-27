@@ -6,7 +6,7 @@ import { Pagination } from "../components/ui/Pagination";
 import { PageHeader } from "../components/ui/PageHeader";
 import { SelectField } from "../components/ui/SelectField";
 import { useAuth } from "../hooks/useAuth";
-import { bulkSetAdminUsersActive, fetchAdminUsers, updateAdminUser } from "../services/admin";
+import { bulkSetAdminUsersActive, deleteAdminUser, fetchAdminUsers, updateAdminUser } from "../services/admin";
 import { formatRoleLabel, isAdminRole, isSuperAdminRole } from "../utils/roles";
 
 function formatDateTime(value) {
@@ -40,7 +40,14 @@ export function AdminUsersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedUserIds, setSelectedUserIds] = useState([]);
   const [editingUserId, setEditingUserId] = useState(null);
-  const [editForm, setEditForm] = useState({ username: "", email: "", role: "user", is_super_admin: false, is_active: true });
+  const [editForm, setEditForm] = useState({
+    username: "",
+    email: "",
+    role: "user",
+    is_super_admin: false,
+    is_active: true,
+    new_password: "",
+  });
 
   async function loadUsers(search = keyword) {
     setIsLoading(true);
@@ -179,6 +186,7 @@ export function AdminUsersPage() {
                 const isEditing = editingUserId === user.id;
                 const canEditThisUser = canManageAdminRoles || !isAdminRole(user.role);
                 const canSelectThisUser = canManageAdminRoles || !isAdminRole(user.role);
+                const canDeleteThisUser = canEditThisUser && currentUser?.id !== user.id;
                 return (
                   <div key={user.id} className="grid gap-3">
                     <div className="rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] px-4 py-4">
@@ -186,6 +194,7 @@ export function AdminUsersPage() {
                         <div className="flex min-w-0 items-center gap-4">
                           <label className="flex items-center justify-center">
                             <input
+                              className="admin-selection-checkbox"
                               type="checkbox"
                               checked={selectedUserIds.includes(user.id)}
                               disabled={!canSelectThisUser}
@@ -221,10 +230,39 @@ export function AdminUsersPage() {
                                 role: user.role,
                                 is_super_admin: Boolean(user.is_super_admin),
                                 is_active: user.is_active,
+                                new_password: "",
                               });
                             }}
                           >
                             编辑账号
+                          </button>
+                          <button
+                            className="ghost-button whitespace-nowrap border-rose-400/30 text-rose-700 hover:bg-rose-500/10 dark:text-rose-200"
+                            type="button"
+                            disabled={!canDeleteThisUser}
+                            onClick={async () => {
+                              if (!canDeleteThisUser) {
+                                return;
+                              }
+                              const confirmed = window.confirm(`确定要删除用户“${user.username}”吗？此操作不可撤销。`);
+                              if (!confirmed) {
+                                return;
+                              }
+                              try {
+                                const result = await deleteAdminUser(user.id);
+                                setUsers((current) => current.filter((item) => item.id !== user.id));
+                                setSelectedUserIds((current) => current.filter((id) => id !== user.id));
+                                if (editingUserId === user.id) {
+                                  setEditingUserId(null);
+                                }
+                                setMessage(result.message || "用户已删除。");
+                                setError("");
+                              } catch (submitError) {
+                                setError(submitError.message);
+                              }
+                            }}
+                          >
+                            删除用户
                           </button>
                         </div>
                       </div>
@@ -251,6 +289,13 @@ export function AdminUsersPage() {
                         >
                           <input className="input-field" placeholder="用户名" value={editForm.username} onChange={(event) => setEditForm((current) => ({ ...current, username: event.target.value }))} />
                           <input className="input-field" placeholder="邮箱" value={editForm.email} onChange={(event) => setEditForm((current) => ({ ...current, email: event.target.value }))} />
+                          <input
+                            className="input-field"
+                            type="password"
+                            placeholder="新密码（留空则不修改）"
+                            value={editForm.new_password}
+                            onChange={(event) => setEditForm((current) => ({ ...current, new_password: event.target.value }))}
+                          />
                           <SelectField
                             options={roleOptions}
                             value={canManageAdminRoles ? getRoleSelectValue(editForm.role, editForm.is_super_admin) : "user"}

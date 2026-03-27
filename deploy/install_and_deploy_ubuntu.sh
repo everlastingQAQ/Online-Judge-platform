@@ -7,7 +7,8 @@ BACKEND_ENV_TEMPLATE="${PROJECT_ROOT}/backend/.env.compose.example"
 BACKEND_ENV_FILE="${PROJECT_ROOT}/backend/.env.compose"
 DEPLOY_ENV_FILE="${SCRIPT_DIR}/.env"
 
-JUDGE_BACKEND="docker"
+JUDGE_BACKEND="judge0"
+JUDGE0_WORKER_REPLICAS=1
 PUBLIC_UPLOAD_HOST_DIR="/srv/oj/public_upload"
 ADMIN_USERNAME="admin"
 ADMIN_EMAIL="admin@example.com"
@@ -19,7 +20,8 @@ Usage:
   bash deploy/install_and_deploy_ubuntu.sh [options]
 
 Options:
-  --judge-backend docker|judge0   Judge backend to enable. Default: docker
+  --judge-backend docker|judge0   Judge backend to enable. Default: judge0
+  --judge0-worker-replicas N      Judge0 worker replica count. Default: 1
   --public-upload-dir PATH        Host directory mounted to /public/upload
   --admin-username NAME           Admin username
   --admin-email EMAIL             Admin email
@@ -32,6 +34,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --judge-backend)
       JUDGE_BACKEND="$2"
+      shift 2
+      ;;
+    --judge0-worker-replicas)
+      JUDGE0_WORKER_REPLICAS="$2"
       shift 2
       ;;
     --public-upload-dir)
@@ -64,6 +70,11 @@ done
 
 if [[ "${JUDGE_BACKEND}" != "docker" && "${JUDGE_BACKEND}" != "judge0" ]]; then
   echo "Unsupported judge backend: ${JUDGE_BACKEND}" >&2
+  exit 1
+fi
+
+if ! [[ "${JUDGE0_WORKER_REPLICAS}" =~ ^[0-9]+$ ]] || [[ "${JUDGE0_WORKER_REPLICAS}" -lt 1 ]]; then
+  echo "Judge0 worker replicas must be a positive integer." >&2
   exit 1
 fi
 
@@ -126,15 +137,24 @@ PY
 }
 
 write_deploy_env() {
+  local worker_install_docker_cli="1"
+  if [[ "${JUDGE_BACKEND}" == "judge0" ]]; then
+    worker_install_docker_cli="0"
+  fi
   cat > "${DEPLOY_ENV_FILE}" <<EOF
 PUBLIC_UPLOAD_HOST_DIR=${PUBLIC_UPLOAD_HOST_DIR}
+WORKER_INSTALL_DOCKER_CLI=${worker_install_docker_cli}
+JUDGE0_WORKER_REPLICAS=${JUDGE0_WORKER_REPLICAS}
+JUDGE0_INTERNAL_WORKERS=1
+WORKER_CONCURRENCY=1
 EOF
 }
 
 start_services() {
   cd "${SCRIPT_DIR}"
   if [[ "${JUDGE_BACKEND}" == "judge0" ]]; then
-    docker compose up -d judge0-db judge0-redis judge0-init judge0-server judge0-worker db redis backend worker frontend
+    docker compose up -d judge0-db judge0-redis judge0-init judge0-server db redis backend worker frontend
+    docker compose up -d --scale judge0-worker="${JUDGE0_WORKER_REPLICAS}" judge0-worker
   else
     docker compose up -d db redis backend worker frontend
   fi
@@ -142,10 +162,19 @@ start_services() {
 
 provision_admin() {
   cd "${SCRIPT_DIR}"
-  docker compose exec -T backend python scripts/create_admin.py \
-    --username "${ADMIN_USERNAME}" \
-    --email "${ADMIN_EMAIL}" \
-    --password "${ADMIN_PASSWORD}"
+  local attempt
+  for attempt in $(seq 1 30); do
+    if docker compose exec -T backend python scripts/create_admin.py \
+      --username "${ADMIN_USERNAME}" \
+      --email "${ADMIN_EMAIL}" \
+      --password "${ADMIN_PASSWORD}"; then
+      return 0
+    fi
+    echo "[deploy] admin provisioning is waiting for backend migrations (${attempt}/30)" >&2
+    sleep 2
+  done
+  echo "[deploy] failed to provision admin after waiting for backend migrations" >&2
+  return 1
 }
 
 print_summary() {
@@ -154,6 +183,7 @@ print_summary() {
 Deployment finished.
 
 Judge backend: ${JUDGE_BACKEND}
+Judge0 worker replicas: ${JUDGE0_WORKER_REPLICAS}
 Frontend: http://127.0.0.1:5173
 Backend API: http://127.0.0.1:8003/docs
 Admin username: ${ADMIN_USERNAME}

@@ -24,6 +24,7 @@ def get_leaderboard(db: Session) -> LeaderboardResponse:
         select(
             User.id.label("user_id"),
             User.username.label("username"),
+            User.avatar_key.label("avatar_key"),
             solved_problem_count.label("accepted_problem_count"),
             accepted_submission_count.label("accepted_submission_count"),
             func.count(Submission.id).label("total_submission_count"),
@@ -32,21 +33,30 @@ def get_leaderboard(db: Session) -> LeaderboardResponse:
             last_submission_at.label("last_submission_at"),
         )
         .join(Submission, Submission.user_id == User.id)
-        .group_by(User.id, User.username)
-        .order_by(
-            solved_problem_count.desc(),
-            first_accepted_at.asc().nulls_last(),
-            func.count(Submission.id).asc(),
-            User.id.asc(),
-        )
+        .group_by(User.id, User.username, User.avatar_key)
     )
 
     rows = db.execute(statement).all()
+    sorted_rows = sorted(
+        rows,
+        key=lambda row: (
+            -int(row.accepted_problem_count or 0),
+            -(
+                round((int(row.accepted_submission_count or 0) / row.total_submission_count) * 100, 1)
+                if row.total_submission_count
+                else 0.0
+            ),
+            -int(row.recent_30d_submission_count or 0),
+            row.first_accepted_at or datetime.max.replace(tzinfo=timezone.utc),
+            row.user_id,
+        ),
+    )
     items = [
         LeaderboardEntry(
             rank=index,
             user_id=row.user_id,
             username=row.username,
+            avatar_key=row.avatar_key,
             accepted_problem_count=row.accepted_problem_count,
             accepted_submission_count=int(row.accepted_submission_count or 0),
             total_submission_count=row.total_submission_count,
@@ -57,6 +67,6 @@ def get_leaderboard(db: Session) -> LeaderboardResponse:
             first_accepted_at=row.first_accepted_at,
             last_submission_at=row.last_submission_at,
         )
-        for index, row in enumerate(rows, start=1)
+        for index, row in enumerate(sorted_rows, start=1)
     ]
     return LeaderboardResponse(items=items, generated_at=datetime.now(timezone.utc))

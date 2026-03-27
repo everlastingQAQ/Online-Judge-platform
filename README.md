@@ -144,6 +144,71 @@ git push origin <你的分支名>
 
 如果 `git status` 里还有不该上传的大文件，先停一下，不要直接 push。
 
+## 上传服务器并直接导题
+
+如果你现在的目标只是：
+
+1. 上传项目到服务器
+2. 直接导入项目里的题目
+3. 切到 Judge0
+
+建议把题目目录直接放在仓库里：
+
+```text
+Online_judge_platform/
+├── problem_packages/
+│   ├── your-problem-a/
+│   │   ├── problem.json
+│   │   └── testcase/
+│   └── your-problem-b/
+└── ...
+```
+
+脚本会按这个顺序自动找题目包：
+
+1. [problem_packages](/home/everlasting/Online_judge_platform/problem_packages)
+2. [backend/problem_packages](/home/everlasting/Online_judge_platform/backend/problem_packages)
+
+也就是说，你只要把题目和项目一起放在 `Online_judge_platform` 里，上传后就能直接导入，不需要再额外准备单独的迁移目录。
+
+最短用法：
+
+```bash
+cp deploy/transfer.env.example deploy/transfer.env
+```
+
+至少把这些值改掉：
+
+- `REMOTE`
+- `REMOTE_PROJECT_DIR`
+- `JUDGE_BACKEND="judge0"`
+- `IMPORT_PROJECT_PACKAGES=1`
+
+然后直接执行：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh
+```
+
+如果你不想写配置文件，也可以直接这样：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
+  --judge-backend judge0 \
+  --import-project-packages
+```
+
+如果你要显式指定服务器上仓库里的题目目录：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
+  --judge-backend judge0 \
+  --import-project-packages \
+  --remote-project-package-dir /home/jianges/Online_judge_platform/problem_packages
+```
+
 ## 迁移到 Ubuntu 服务器
 
 如果你后续要把项目迁到学校 Ubuntu 服务器，想要“内容和现在基本一致”，不能只迁代码，必须把数据也一起迁走。
@@ -279,6 +344,12 @@ sudo bash deploy/full_deploy_with_data.sh \
 cp deploy/transfer.env.example deploy/transfer.env
 ```
 
+如果你只是“上传项目 + 直接导入仓库题目 + 切换 Judge0”，只要保证：
+
+- 题目已经放在 [problem_packages](/home/everlasting/Online_judge_platform/problem_packages) 或 [backend/problem_packages](/home/everlasting/Online_judge_platform/backend/problem_packages)
+- `JUDGE_BACKEND="judge0"`
+- `IMPORT_PROJECT_PACKAGES=1`
+
 把里面这些值改成你自己的：
 
 - `REMOTE`
@@ -299,9 +370,20 @@ bash deploy/transfer_and_full_deploy.sh
 ```bash
 bash deploy/transfer_and_full_deploy.sh \
   --remote jianges@服务器IP \
+  --judge-backend judge0 \
+  --import-project-packages
+```
+
+如果你还需要迁移旧 QingdaoU 数据，再继续加：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
   --qduoj-sql "/home/jianges/下载/oj_problem.sql" \
   --qduoj-testcase "/home/jianges/下载/test_case" \
   --upload-dir "/home/jianges/下载/upload" \
+  --judge-backend judge0 \
+  --import-project-packages \
   --rewrite-images \
   --replace-missing-images \
   --dedupe-problems

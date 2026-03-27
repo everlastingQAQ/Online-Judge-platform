@@ -115,7 +115,7 @@ export function ProblemDetailPage() {
   const [copiedSample, setCopiedSample] = useState("");
   const [editorStatus, setEditorStatus] = useState("");
   const [editorVisible, setEditorVisible] = useState(true);
-  const [autoHeight, setAutoHeight] = useState(true);
+  const [autoHeight, setAutoHeight] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState("");
   const [isDiscussionVisible, setIsDiscussionVisible] = useState(false);
   const [contestProblems, setContestProblems] = useState([]);
@@ -476,7 +476,8 @@ export function ProblemDetailPage() {
     lines: sourceCode.split("\n").length,
     chars: sourceCode.length,
   };
-  const editorHeight = autoHeight ? Math.max(codeStats.lines * 28 + 36, 420) : 520;
+  const defaultEditorHeight = 520;
+  const editorHeight = autoHeight ? Math.max(codeStats.lines * 28 + 36, 420) : defaultEditorHeight;
 
   function handleShowDiscussion() {
     setIsDiscussionVisible(true);

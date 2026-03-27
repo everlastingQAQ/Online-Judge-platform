@@ -150,13 +150,15 @@ export function ProblemsPage() {
             ))}
           </div>
 
-          <div className="panel px-5 py-4">
-            <Pagination
-              currentPage={problemPage.page}
-              totalPages={problemPage.total_pages}
-              onPageChange={(nextPage) => updateParams({ page: nextPage }, false)}
-            />
-          </div>
+          {problemPage.total_pages > 1 ? (
+            <div className="panel px-5 py-4">
+              <Pagination
+                currentPage={problemPage.page}
+                totalPages={problemPage.total_pages}
+                onPageChange={(nextPage) => updateParams({ page: nextPage }, false)}
+              />
+            </div>
+          ) : null}
         </div>
       )}
     </div>

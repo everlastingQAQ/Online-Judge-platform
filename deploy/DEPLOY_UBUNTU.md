@@ -57,13 +57,57 @@ sudo bash deploy/full_deploy_with_data.sh --sql-backup /path/to/oj_demo.sql
 cp deploy/transfer.env.example deploy/transfer.env
 ```
 
-把里面的远程 IP、远程目录、本地 `oj_problem.sql`、`test_case/`、`upload/` 路径改好后，直接执行：
+如果你现在只想：
+
+- 上传项目到服务器
+- 直接导入仓库里的题目目录
+- 切换到 Judge0
+
+那就先把题目放到仓库里的这两个目录之一：
+
+1. [problem_packages](/home/everlasting/Online_judge_platform/problem_packages)
+2. [backend/problem_packages](/home/everlasting/Online_judge_platform/backend/problem_packages)
+
+然后把 `deploy/transfer.env` 至少改成：
+
+- `REMOTE`
+- `REMOTE_PROJECT_DIR`
+- `JUDGE_BACKEND="judge0"`
+- `IMPORT_PROJECT_PACKAGES=1`
+
+接着直接执行：
 
 ```bash
 bash deploy/transfer_and_full_deploy.sh
 ```
 
+这会自动：
+
+- 上传整个仓库
+- 在服务器上安装并拉起服务
+- 切换到 Judge0
+- 自动导入仓库里的题目目录
+
 如果你不想写配置文件，也可以直接这样临时传参：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
+  --judge-backend judge0 \
+  --import-project-packages
+```
+
+如果你要显式指定服务器上的仓库题目目录：
+
+```bash
+bash deploy/transfer_and_full_deploy.sh \
+  --remote jianges@服务器IP \
+  --judge-backend judge0 \
+  --import-project-packages \
+  --remote-project-package-dir /home/jianges/Online_judge_platform/problem_packages
+```
+
+如果你还要迁移旧 QingdaoU 的 SQL、`test_case/`、`upload/`，再继续补这些参数：
 
 ```bash
 bash deploy/transfer_and_full_deploy.sh \
@@ -79,6 +123,7 @@ bash deploy/transfer_and_full_deploy.sh \
 这个脚本会自动：
 
 - 上传项目仓库
+- 可选导入仓库里的题目目录
 - 上传 `oj_problem.sql`
 - 上传 `test_case/`
 - 上传 `upload/`

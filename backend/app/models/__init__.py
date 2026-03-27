@@ -12,6 +12,8 @@ from app.models.judge_result import JudgeResult
 from app.models.problem import Problem
 from app.models.problem_discussion_comment import ProblemDiscussionComment
 from app.models.problem_discussion_comment_like import ProblemDiscussionCommentLike
+from app.models.problem_tag import ProblemTag
+from app.models.problem_tag_assignment import ProblemTagAssignment
 from app.models.submission import Submission
 from app.models.test_case import TestCase
 from app.models.user import User
@@ -29,6 +31,8 @@ __all__ = [
     "Problem",
     "ProblemDiscussionComment",
     "ProblemDiscussionCommentLike",
+    "ProblemTag",
+    "ProblemTagAssignment",
     "Submission",
     "TestCase",
     "User",

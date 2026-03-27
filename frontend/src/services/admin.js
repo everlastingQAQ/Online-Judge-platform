@@ -228,10 +228,23 @@ export async function generateAdminUsers(payload) {
 
 export async function updateAdminUser(userId, payload) {
   try {
-    const response = await apiClient.patch(`/admin/users/${userId}`, payload);
+    const normalizedPayload = {
+      ...payload,
+      new_password: payload.new_password?.trim() ? payload.new_password : undefined,
+    };
+    const response = await apiClient.patch(`/admin/users/${userId}`, normalizedPayload);
     return response.data;
   } catch (error) {
     throw new Error(extractApiError(error, "更新用户失败"));
+  }
+}
+
+export async function deleteAdminUser(userId) {
+  try {
+    const response = await apiClient.delete(`/admin/users/${userId}`);
+    return response.data;
+  } catch (error) {
+    throw new Error(extractApiError(error, "删除用户失败"));
   }
 }
 

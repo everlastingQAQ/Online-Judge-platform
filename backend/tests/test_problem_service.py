@@ -61,3 +61,26 @@ def test_list_problems_paginates_and_lists_all_tags(db_session) -> None:
     assert len(page_one) == 2
     assert len(page_two) == 1
     assert list_problem_tags(db_session) == ["dp", "graph", "greedy", "math"]
+
+
+def test_list_problems_matches_normalized_tags_with_whitespace(db_session) -> None:
+    create_problem(db_session, problem_id=20, title="P4", slug="p4", tags_raw='["2019校赛 "," math"]')
+    create_problem(db_session, problem_id=21, title="P5", slug="p5", tags_raw='["implementation"]')
+
+    items, total = list_problems(db_session, tag="2019校赛")
+
+    assert total == 1
+    assert [item.slug for item in items] == ["p4"]
+    assert list_problem_tags(db_session) == ["2019校赛", "implementation", "math"]
+
+
+def test_list_problem_tags_ignores_orphan_legacy_tags_raw_without_assignments(db_session) -> None:
+    problem = create_problem(db_session, problem_id=30, title="P6", slug="p6", tags_raw='["graph"]')
+    problem.tags_raw = '["ghost"]'
+    db_session.commit()
+
+    items, total = list_problems(db_session, tag="ghost")
+
+    assert total == 0
+    assert items == []
+    assert list_problem_tags(db_session) == ["graph"]

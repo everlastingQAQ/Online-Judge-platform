@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { AvatarBadge } from "../components/user/AvatarBadge";
 import { EmptyState } from "../components/ui/EmptyState";
 import { Pagination } from "../components/ui/Pagination";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -122,6 +123,7 @@ export function ContestLeaderboardPage() {
           <div className="overflow-x-auto">
             <table className="min-w-[840px] w-full table-fixed border-collapse text-sm">
               <colgroup>
+                <col className="w-20" />
                 <col className="w-24" />
                 <col className="w-56" />
                 <col className="w-28" />
@@ -132,6 +134,7 @@ export function ContestLeaderboardPage() {
               </colgroup>
               <thead>
                 <tr className="border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)] text-xs font-semibold uppercase tracking-[0.18em] text-[color:var(--theme-text-muted)]">
+                  <th className="px-4 py-3 text-left">Avatar</th>
                   <th className="px-4 py-3 text-left">Rank</th>
                   <th className="px-4 py-3 text-left">Who</th>
                   <th className="px-4 py-3 text-right">Solved</th>
@@ -146,6 +149,9 @@ export function ContestLeaderboardPage() {
               <tbody>
                 {paginatedItems.map((entry) => (
                   <tr key={entry.user_id} className="border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-bg)] hover:bg-[color:var(--theme-hover-bg)]">
+                    <td className="px-4 py-4">
+                      <AvatarBadge avatarKey={entry.avatar_key} username={entry.username} size={40} className="rounded-2xl" />
+                    </td>
                     <td className="px-4 py-4 font-semibold text-[color:var(--theme-accent-soft)]">#{entry.rank}</td>
                     <td className="px-4 py-4">
                       <div className="font-semibold text-[color:var(--theme-title)]">{entry.username}</div>

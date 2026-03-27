@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.config import settings
 from app.core.enums import JudgeStatus
 from app.models.contest import Contest
 from app.models.contest_announcement import ContestAnnouncement
@@ -18,6 +19,9 @@ from app.models.problem import Problem
 from app.models.submission import Submission
 from app.models.user import User
 from app.schemas.contest import ContestLeaderboardEntry, ContestLeaderboardProblemSummary, ContestLeaderboardResponse
+
+CONTEST_SCOREBOARD_SNAPSHOT_KIND_CACHE = "cache"
+CONTEST_SCOREBOARD_SNAPSHOT_KIND_RELEASED = "released"
 
 
 def list_public_contests(db: Session) -> list[Contest]:
@@ -214,7 +218,15 @@ def delete_contest_announcement(db: Session, announcement: ContestAnnouncement) 
 
 def list_contest_scoreboard_snapshots(contest: Contest) -> list[ContestScoreboardSnapshot]:
     """Return stored scoreboard snapshots newest first."""
-    return sorted(contest.scoreboard_snapshots, key=lambda item: (item.created_at, item.id), reverse=True)
+    return sorted(
+        (
+            item
+            for item in contest.scoreboard_snapshots
+            if _get_scoreboard_snapshot_kind(item) == CONTEST_SCOREBOARD_SNAPSHOT_KIND_RELEASED
+        ),
+        key=lambda item: (item.created_at, item.id),
+        reverse=True,
+    )
 
 
 def get_contest_scoreboard_snapshot_by_id(
@@ -274,14 +286,25 @@ def get_contest_user_attempted_problem_ids(db: Session, contest_id: int, user_id
 
 
 def get_contest_leaderboard(db: Session, contest: Contest) -> ContestLeaderboardResponse:
+    """Return one contest leaderboard, using cached snapshots when safe."""
+    cached = _get_cached_contest_leaderboard(contest)
+    if cached is not None:
+        return cached
+
+    leaderboard = _build_contest_leaderboard(db, contest)
+    _store_cached_contest_leaderboard(db, contest, leaderboard)
+    return leaderboard
+
+
+def _build_contest_leaderboard(db: Session, contest: Contest) -> ContestLeaderboardResponse:
     """Build a contest leaderboard from local submissions."""
     frozen = is_contest_frozen(contest)
     released = is_contest_scoreboard_released(contest)
     user_rows = db.execute(
-        select(User.id, User.username)
+        select(User.id, User.username, User.avatar_key)
         .join(Submission, Submission.user_id == User.id)
         .where(Submission.contest_id == contest.id)
-        .group_by(User.id, User.username)
+        .group_by(User.id, User.username, User.avatar_key)
         .order_by(User.id.asc())
     ).all()
 
@@ -384,6 +407,7 @@ def get_contest_leaderboard(db: Session, contest: Contest) -> ContestLeaderboard
                 rank=0,
                 user_id=row.id,
                 username=row.username,
+                avatar_key=row.avatar_key,
                 solved_count=solved_count,
                 accepted_submission_count=accepted_submission_count,
                 total_submission_count=total_submission_count,
@@ -419,6 +443,91 @@ def get_contest_leaderboard(db: Session, contest: Contest) -> ContestLeaderboard
         items=ranked_items,
         generated_at=datetime.now(timezone.utc),
     )
+
+
+def _get_scoreboard_snapshot_kind(snapshot: ContestScoreboardSnapshot) -> str:
+    payload = snapshot.payload if isinstance(snapshot.payload, dict) else {}
+    return str(payload.get("snapshot_kind") or CONTEST_SCOREBOARD_SNAPSHOT_KIND_RELEASED)
+
+
+def _build_scoreboard_snapshot_payload(
+    leaderboard: ContestLeaderboardResponse,
+    *,
+    kind: str,
+    released_at: datetime | None = None,
+) -> dict:
+    payload = deepcopy(leaderboard.model_dump(mode="json"))
+    payload["snapshot_kind"] = kind
+    payload["released_at"] = released_at.isoformat() if released_at is not None else None
+    return payload
+
+
+def _get_latest_cache_snapshot(contest: Contest) -> ContestScoreboardSnapshot | None:
+    cache_snapshots = [
+        snapshot
+        for snapshot in contest.scoreboard_snapshots
+        if _get_scoreboard_snapshot_kind(snapshot) == CONTEST_SCOREBOARD_SNAPSHOT_KIND_CACHE
+    ]
+    if not cache_snapshots:
+        return None
+    return max(cache_snapshots, key=lambda item: (item.created_at, item.id))
+
+
+def _get_cached_contest_leaderboard(contest: Contest) -> ContestLeaderboardResponse | None:
+    if is_contest_scoreboard_released(contest):
+        released_snapshots = list_contest_scoreboard_snapshots(contest)
+        if released_snapshots:
+            return ContestLeaderboardResponse.model_validate(released_snapshots[0].payload)
+        return None
+
+    latest_cache_snapshot = _get_latest_cache_snapshot(contest)
+    if latest_cache_snapshot is None:
+        return None
+
+    snapshot_created_at = latest_cache_snapshot.created_at
+    if snapshot_created_at.tzinfo is None:
+        snapshot_created_at = snapshot_created_at.replace(tzinfo=timezone.utc)
+
+    if snapshot_created_at < datetime.now(timezone.utc) - timedelta(seconds=max(settings.contest_leaderboard_cache_seconds, 1)):
+        return None
+
+    payload = latest_cache_snapshot.payload if isinstance(latest_cache_snapshot.payload, dict) else {}
+    if bool(payload.get("is_frozen")) != is_contest_frozen(contest):
+        return None
+    if bool(payload.get("is_scoreboard_released")) != is_contest_scoreboard_released(contest):
+        return None
+
+    return ContestLeaderboardResponse.model_validate(payload)
+
+
+def _store_cached_contest_leaderboard(db: Session, contest: Contest, leaderboard: ContestLeaderboardResponse) -> None:
+    if is_contest_scoreboard_released(contest):
+        return
+
+    payload = _build_scoreboard_snapshot_payload(
+        leaderboard,
+        kind=CONTEST_SCOREBOARD_SNAPSHOT_KIND_CACHE,
+    )
+    existing = _get_latest_cache_snapshot(contest)
+    now = datetime.now(timezone.utc)
+    if existing is None:
+        snapshot = ContestScoreboardSnapshot(
+            id=_allocate_contest_scoreboard_snapshot_id(db),
+            contest_id=contest.id,
+            payload=payload,
+            created_at=now,
+        )
+        db.add(snapshot)
+        contest.scoreboard_snapshots.append(snapshot)
+    else:
+        existing.payload = payload
+        existing.created_at = now
+    db.commit()
+
+
+def _allocate_contest_scoreboard_snapshot_id(db: Session) -> int:
+    current_max = db.scalar(select(func.max(ContestScoreboardSnapshot.id)))
+    return int(current_max or 0) + 1
 
 
 def list_admin_contests(db: Session) -> list[Contest]:
@@ -484,11 +593,16 @@ def release_contest_scoreboard(db: Session, contest: Contest) -> Contest:
     contest.scoreboard_released_at = datetime.now(timezone.utc)
     db.commit()
     released = get_contest_by_id(db, contest.id)
-    leaderboard = get_contest_leaderboard(db, released)
+    leaderboard = _build_contest_leaderboard(db, released)
     db.add(
         ContestScoreboardSnapshot(
+            id=_allocate_contest_scoreboard_snapshot_id(db),
             contest_id=released.id,
-            payload=deepcopy(leaderboard.model_dump(mode="json")),
+            payload=_build_scoreboard_snapshot_payload(
+                leaderboard,
+                kind=CONTEST_SCOREBOARD_SNAPSHOT_KIND_RELEASED,
+                released_at=released.scoreboard_released_at,
+            ),
         )
     )
     db.commit()

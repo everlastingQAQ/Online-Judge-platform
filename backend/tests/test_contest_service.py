@@ -3,8 +3,16 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from app.core.enums import JudgeStatus
+from app.models.contest_scoreboard_snapshot import ContestScoreboardSnapshot
 from app.models.user import User
-from app.services.contest_service import get_contest_by_id, get_contest_leaderboard
+from app.services.contest_service import (
+    CONTEST_SCOREBOARD_SNAPSHOT_KIND_CACHE,
+    CONTEST_SCOREBOARD_SNAPSHOT_KIND_RELEASED,
+    get_contest_by_id,
+    get_contest_leaderboard,
+    list_contest_scoreboard_snapshots,
+    release_contest_scoreboard,
+)
 from tests.helpers import attach_problem_to_contest, create_contest, create_problem, create_submission
 
 
@@ -105,3 +113,61 @@ def test_contest_leaderboard_shows_post_freeze_results_after_release(db_session,
 
     assert leaderboard.is_scoreboard_released is True
     assert leaderboard.items[0].problems[0].status == "AC"
+
+
+def test_contest_leaderboard_reuses_recent_cache_snapshot(db_session, sample_user) -> None:
+    contest = create_contest(db_session, contest_id=4)
+    problem = create_problem(db_session, problem_id=401, title="A", slug="cache-a")
+    attach_problem_to_contest(db_session, link_id=5, contest_id=contest.id, problem_id=problem.id, display_order=1)
+
+    create_submission(
+        db_session,
+        submission_id=6,
+        user_id=1,
+        problem_id=problem.id,
+        contest_id=contest.id,
+        status=JudgeStatus.AC,
+        created_at=contest.start_time + timedelta(minutes=5),
+    )
+
+    db_session.expire_all()
+    loaded_contest = get_contest_by_id(db_session, contest.id)
+    first = get_contest_leaderboard(db_session, loaded_contest)
+    db_session.expire_all()
+    loaded_contest = get_contest_by_id(db_session, contest.id)
+    second = get_contest_leaderboard(db_session, loaded_contest)
+
+    cache_snapshots = db_session.query(ContestScoreboardSnapshot).filter_by(contest_id=contest.id).all()
+    assert len(cache_snapshots) == 1
+    assert cache_snapshots[0].payload["snapshot_kind"] == CONTEST_SCOREBOARD_SNAPSHOT_KIND_CACHE
+    assert second.generated_at == first.generated_at
+
+
+def test_list_contest_scoreboard_snapshots_hides_cache_entries(db_session, sample_user) -> None:
+    contest = create_contest(db_session, contest_id=5, freeze_offset_minutes=-30, released=False)
+    problem = create_problem(db_session, problem_id=501, title="A", slug="snapshot-a")
+    attach_problem_to_contest(db_session, link_id=6, contest_id=contest.id, problem_id=problem.id, display_order=1)
+
+    create_submission(
+        db_session,
+        submission_id=7,
+        user_id=1,
+        problem_id=problem.id,
+        contest_id=contest.id,
+        status=JudgeStatus.AC,
+        created_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+    )
+
+    db_session.expire_all()
+    loaded_contest = get_contest_by_id(db_session, contest.id)
+    get_contest_leaderboard(db_session, loaded_contest)
+    db_session.expire_all()
+    loaded_contest = get_contest_by_id(db_session, contest.id)
+    release_contest_scoreboard(db_session, loaded_contest)
+
+    db_session.expire_all()
+    loaded_contest = get_contest_by_id(db_session, contest.id)
+    snapshots = list_contest_scoreboard_snapshots(loaded_contest)
+
+    assert len(snapshots) == 1
+    assert snapshots[0].payload["snapshot_kind"] == CONTEST_SCOREBOARD_SNAPSHOT_KIND_RELEASED

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+import time
 
 from app.core.config import settings
 
@@ -37,6 +38,30 @@ def get_queue_length() -> int:
     return int(_get_redis_client().llen(settings.judge_queue_name))
 
 
+def register_judge0_active_submission(lease_id: str) -> int:
+    """Register one in-flight Judge0 submission lease and return active count."""
+    client = _get_redis_client()
+    _prune_stale_judge0_active_submissions(client)
+    client.zadd(settings.judge0_active_submission_key, {lease_id: time.time()})
+    client.expire(settings.judge0_active_submission_key, settings.judge0_active_submission_ttl_seconds)
+    return int(client.zcard(settings.judge0_active_submission_key))
+
+
+def unregister_judge0_active_submission(lease_id: str) -> int:
+    """Remove one in-flight Judge0 submission lease and return active count."""
+    client = _get_redis_client()
+    client.zrem(settings.judge0_active_submission_key, lease_id)
+    _prune_stale_judge0_active_submissions(client)
+    return int(client.zcard(settings.judge0_active_submission_key))
+
+
+def get_judge0_active_submission_count() -> int:
+    """Return the number of non-stale in-flight Judge0 submissions."""
+    client = _get_redis_client()
+    _prune_stale_judge0_active_submissions(client)
+    return int(client.zcard(settings.judge0_active_submission_key))
+
+
 def get_queued_submission_ids() -> set[int]:
     """Return submission ids currently waiting in Redis."""
     raw_items = _get_redis_client().lrange(settings.judge_queue_name, 0, -1)
@@ -48,6 +73,11 @@ def get_queued_submission_ids() -> set[int]:
         except Exception:
             continue
     return queued_ids
+
+
+def _prune_stale_judge0_active_submissions(client) -> None:
+    cutoff = time.time() - settings.judge0_active_submission_ttl_seconds
+    client.zremrangebyscore(settings.judge0_active_submission_key, "-inf", cutoff)
 
 
 def write_worker_heartbeat() -> None:

@@ -24,6 +24,29 @@ from app.services.submission_service import (
 router = APIRouter(prefix="/submissions", tags=["submissions"])
 
 
+def _build_submission_read(submission) -> SubmissionRead:
+    """Serialize a submission summary, including computed list-view fields."""
+    return SubmissionRead.model_validate(
+        {
+            "id": submission.id,
+            "user_id": submission.user_id,
+            "author_username": submission.author_username,
+            "problem_id": submission.problem_id,
+            "problem_title": submission.problem_title,
+            "problem_slug": submission.problem_slug,
+            "problem_public_id": submission.problem_public_id,
+            "contest_id": submission.contest_id,
+            "contest_title": submission.contest_title,
+            "language": submission.language,
+            "source_code": submission.source_code,
+            "status": submission.status,
+            "max_execution_time_ms": submission.max_execution_time_ms,
+            "max_memory_kb": submission.max_memory_kb,
+            "created_at": submission.created_at,
+        }
+    )
+
+
 @router.get("", response_model=SubmissionPage)
 def read_submissions(
     status_filter: JudgeStatus | None = Query(default=None, alias="status"),
@@ -50,7 +73,7 @@ def read_submissions(
     )
     total_pages = max(1, (total + page_size - 1) // page_size)
     return SubmissionPage(
-        items=[SubmissionRead.model_validate(submission) for submission in submissions],
+        items=[_build_submission_read(submission) for submission in submissions],
         total=total,
         page=page,
         page_size=page_size,
@@ -84,7 +107,7 @@ def read_my_submissions(
     )
     total_pages = max(1, (total + page_size - 1) // page_size)
     return SubmissionPage(
-        items=[SubmissionRead.model_validate(submission) for submission in submissions],
+        items=[_build_submission_read(submission) for submission in submissions],
         total=total,
         page=page,
         page_size=page_size,
@@ -120,7 +143,7 @@ def submit_code(
     except Exception as exc:
         mark_submission_dispatch_failed(submission.id, f"Judge dispatch failed: {exc}")
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Judge queue is currently unavailable") from exc
-    return SubmissionRead.model_validate(submission)
+    return _build_submission_read(submission)
 
 
 @router.get("/{submission_id}", response_model=SubmissionDetail)
@@ -163,7 +186,7 @@ def read_submission(
         )
 
     return SubmissionDetail(
-        **SubmissionRead.model_validate(submission).model_dump(),
+        **_build_submission_read(submission).model_dump(),
         judge_results=judge_results,
     )
 
@@ -182,7 +205,7 @@ def retry_failed_submission(
 
     if submission is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Submission not found")
-    return SubmissionRead.model_validate(submission)
+    return _build_submission_read(submission)
 
 
 @router.post("/retry-batch")

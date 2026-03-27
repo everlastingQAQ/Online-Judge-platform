@@ -12,6 +12,7 @@ import { fetchMySubmissions, fetchSubmissions } from "../services/submissions";
 import { fetchProblems } from "../services/problems";
 import { fetchContests } from "../services/contests";
 import { formatDateTime, formatLanguage } from "../utils/format";
+import { isAdminRole } from "../utils/roles";
 
 const statusOptions = [
   { value: "", label: "全部状态" },
@@ -50,6 +51,7 @@ const problemFilterPageSize = 60;
 
 export function SubmissionsPage() {
   const { user } = useAuth();
+  const canOpenAllSubmissionDetails = isAdminRole(user?.role);
   const { showFeedback } = useActionFeedback();
   const [searchParams, setSearchParams] = useSearchParams();
   const scope = searchParams.get("scope") === "mine" ? "mine" : "all";
@@ -320,7 +322,7 @@ export function SubmissionsPage() {
                   createdAtLabel: formatDateTime(submission.created_at),
                 }}
                 showAuthor
-                canOpen={submission.user_id === user?.id}
+                canOpen={submission.user_id === user?.id || canOpenAllSubmissionDetails}
               />
             ))}
           </div>

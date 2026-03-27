@@ -400,6 +400,7 @@ export function AdminProblemsPage() {
               >
                 <label className="flex items-center justify-center">
                   <input
+                    className="admin-selection-checkbox"
                     type="checkbox"
                     checked={selectedProblemIds.includes(problem.id)}
                     onChange={(event) => {

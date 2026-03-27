@@ -11,14 +11,17 @@ from PIL import Image
 
 from app.api.endpoints import admin_users as admin_users_endpoint
 from app.api.endpoints import admin_judge as admin_judge_endpoint
+from app.api.endpoints import avatars as avatars_endpoint
 from app.api.endpoints import blogs as blogs_endpoint
 from app.api.endpoints import judge as judge_endpoint
 from app.api.endpoints import problem_discussion as problem_discussion_endpoint
+from app.api.endpoints import submissions as submissions_endpoint
 from app.api.endpoints.auth import change_current_user_avatar, upload_current_user_avatar
 from app.api.endpoints.contests import read_contest, unregister_contest
 from app.api.endpoints.problems import read_problems
 from app.core.config import settings
 from app.core.enums import JudgeStatus
+from app.models import User
 from tests.helpers import (
     attach_problem_to_contest,
     create_blog_comment,
@@ -98,6 +101,82 @@ def test_judge_overview_exposes_failed_submissions_for_admin(db_session, sample_
     assert payload.recent_failed_submissions[0].id == submission.id
 
 
+def test_submission_detail_allows_admin_to_view_other_users_submission(db_session, sample_user, admin_user) -> None:
+    problem = create_problem(db_session, problem_id=3, title="Admin Read Submission", slug="admin-read-submission")
+    submission = create_submission(
+        db_session,
+        submission_id=3,
+        user_id=sample_user.id,
+        problem_id=problem.id,
+        status=JudgeStatus.AC,
+    )
+    create_judge_result(
+        db_session,
+        judge_result_id=3,
+        submission_id=submission.id,
+        testcase_index=1,
+        status=JudgeStatus.AC,
+        execution_time_ms=25,
+        memory_kb=256,
+    )
+
+    payload = submissions_endpoint.read_submission(
+        submission_id=submission.id,
+        current_user=admin_user,
+        db=db_session,
+    )
+
+    assert payload.id == submission.id
+    assert payload.user_id == sample_user.id
+    assert len(payload.judge_results) == 1
+
+
+def test_submission_list_includes_time_and_memory_summary(db_session, sample_user) -> None:
+    problem = create_problem(db_session, problem_id=4, title="List Summary", slug="list-summary")
+    submission = create_submission(
+        db_session,
+        submission_id=4,
+        user_id=sample_user.id,
+        problem_id=problem.id,
+        status=JudgeStatus.AC,
+    )
+    create_judge_result(
+        db_session,
+        judge_result_id=4,
+        submission_id=submission.id,
+        testcase_index=1,
+        status=JudgeStatus.AC,
+        execution_time_ms=25,
+        memory_kb=512,
+    )
+    create_judge_result(
+        db_session,
+        judge_result_id=5,
+        submission_id=submission.id,
+        testcase_index=2,
+        status=JudgeStatus.AC,
+        execution_time_ms=31,
+        memory_kb=768,
+    )
+
+    payload = submissions_endpoint.read_submissions(
+        status_filter=None,
+        language=None,
+        problem_id=None,
+        contest_id=None,
+        q=None,
+        page=1,
+        page_size=20,
+        current_user=sample_user,
+        db=db_session,
+    )
+
+    assert payload.total == 1
+    assert payload.items[0].id == submission.id
+    assert payload.items[0].max_execution_time_ms == 31
+    assert payload.items[0].max_memory_kb == 768
+
+
 def test_problems_endpoint_returns_solved_flags_tags_and_pagination(db_session, sample_user) -> None:
     solved_problem = create_problem(
         db_session,
@@ -138,6 +217,32 @@ def test_problems_endpoint_returns_solved_flags_tags_and_pagination(db_session, 
     assert payload.items[0].source == "图论专题"
     assert payload.items[0].is_solved is True
     assert payload.available_tags == ["dijkstra", "graph", "math"]
+
+
+def test_avatar_cache_endpoint_fetches_and_returns_local_file(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(settings, "public_upload_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "public_upload_url_prefix", "/public/upload")
+
+    class _FakeResponse:
+        def __init__(self) -> None:
+            self.content = b"png-bytes"
+
+        def raise_for_status(self) -> None:
+            return None
+
+    monkeypatch.setattr(avatars_endpoint, "fetch_and_cache_minecraft_avatar", lambda **kwargs: (
+        (tmp_path / "avatars" / "minecraft" / "Notch.png"),
+        "/public/upload/avatars/minecraft/Notch.png",
+    ))
+    cached_path = tmp_path / "avatars" / "minecraft" / "Notch.png"
+    cached_path.parent.mkdir(parents=True, exist_ok=True)
+    cached_path.write_bytes(_FakeResponse().content)
+
+    response = avatars_endpoint.read_cached_minecraft_avatar("Notch")
+
+    assert str(response.path) == str(cached_path)
+    assert response.media_type == "image/png"
+    assert response.headers["cache-control"] == "public, max-age=604800"
 
 def test_public_contest_detail_only_returns_published_announcements(db_session, sample_user) -> None:
     problem = create_problem(db_session, problem_id=31, title="Contest Problem", slug="contest-problem")
@@ -395,6 +500,29 @@ def test_admin_user_update_endpoint_rejects_promoting_admin(db_session, sample_u
 
     assert exc_info.value.status_code == 403
     assert "super 管理员" in exc_info.value.detail
+
+
+def test_admin_user_delete_endpoint_removes_regular_user(db_session, sample_user, admin_user) -> None:
+    payload = admin_users_endpoint.delete_admin_user(
+        user_id=sample_user.id,
+        current_admin=admin_user,
+        db=db_session,
+    )
+
+    assert payload.message == "用户已删除"
+    assert db_session.get(User, sample_user.id) is None
+
+
+def test_admin_user_delete_endpoint_rejects_deleting_self(db_session, admin_user) -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        admin_users_endpoint.delete_admin_user(
+            user_id=admin_user.id,
+            current_admin=admin_user,
+            db=db_session,
+        )
+
+    assert exc_info.value.status_code == 400
+    assert "不能删除当前管理员自己" in exc_info.value.detail
 
 
 def test_problem_discussion_create_reply_normalizes_to_root_comment(db_session, sample_user, admin_user) -> None:

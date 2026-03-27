@@ -34,7 +34,7 @@ export function formatDurationMs(value) {
 }
 
 export function formatMemoryKb(value) {
-  if (value === null || value === undefined) {
+  if (value === null || value === undefined || Number(value) <= 0) {
     return "--";
   }
 

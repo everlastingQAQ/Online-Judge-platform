@@ -6,6 +6,7 @@ from app.api.endpoints.admin import router as admin_router
 from app.api.endpoints.admin_contests import router as admin_contests_router
 from app.api.endpoints.admin_judge import router as admin_judge_router
 from app.api.endpoints.admin_users import router as admin_users_router
+from app.api.endpoints.avatars import router as avatars_router
 from app.api.endpoints.auth import router as auth_router
 from app.api.endpoints.blogs import router as blogs_router
 from app.api.endpoints.contests import router as contests_router
@@ -20,6 +21,7 @@ from app.api.endpoints.submissions import router as submissions_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
+api_router.include_router(avatars_router)
 api_router.include_router(auth_router)
 api_router.include_router(blogs_router)
 api_router.include_router(problems_router)

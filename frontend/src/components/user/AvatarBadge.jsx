@@ -5,6 +5,9 @@ export function AvatarBadge({ avatarKey, username, size = 44, className = "" }) 
     <img
       alt={`${username ?? "user"} avatar`}
       src={buildAvatarUrl(avatarKey, username)}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
       onError={(event) => {
         const fallbackSrc = buildAvatarUrl("Notch", username);
         if (event.currentTarget.src === fallbackSrc) {

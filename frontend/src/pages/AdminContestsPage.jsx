@@ -121,6 +121,7 @@ export function AdminContestsPage() {
               >
                 <label className="flex items-center justify-center">
                   <input
+                    className="admin-selection-checkbox"
                     type="checkbox"
                     checked={selectedContestIds.includes(contest.id)}
                     onChange={(event) => {

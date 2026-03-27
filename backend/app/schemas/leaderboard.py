@@ -11,6 +11,7 @@ class LeaderboardEntry(BaseModel):
     rank: int
     user_id: int
     username: str
+    avatar_key: str | None = None
     accepted_problem_count: int
     accepted_submission_count: int
     total_submission_count: int

@@ -1,14 +1,15 @@
 """Problem query service layer."""
 
-import json
-
 from sqlalchemy import Select, false, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.enums import DifficultyLevel, JudgeStatus
 from app.models.problem import Problem
+from app.models.problem_tag import ProblemTag
+from app.models.problem_tag_assignment import ProblemTagAssignment
 from app.models.submission import Submission
 from app.schemas.problem import ProblemRead, ProblemSampleRead
+from app.services.problem_tag_service import normalize_problem_tags
 
 
 def list_problems(
@@ -23,7 +24,9 @@ def list_problems(
     page_size: int = 12,
 ) -> tuple[list[Problem], int]:
     """Return paginated problems ordered by creation time and ID."""
-    statement: Select[tuple[Problem]] = select(Problem)
+    statement: Select[tuple[Problem]] = select(Problem).options(
+        selectinload(Problem.tag_links).selectinload(ProblemTagAssignment.tag)
+    )
     if query:
         like_pattern = f"%{query.strip()}%"
         statement = statement.where(
@@ -34,9 +37,12 @@ def list_problems(
     if difficulty is not None:
         statement = statement.where(Problem.difficulty == difficulty)
     if tag:
-        normalized_tag = tag.strip().lower()
+        normalized_tags = normalize_problem_tags([tag])
+        normalized_tag = normalized_tags[0] if normalized_tags else ""
         if normalized_tag:
-            statement = statement.where(Problem.tags_raw.ilike(f'%"{normalized_tag}"%'))
+            statement = statement.join(Problem.tag_links).join(ProblemTagAssignment.tag).where(ProblemTag.name == normalized_tag)
+        else:
+            statement = statement.where(false())
     if solved is not None and solved_problem_ids is not None:
         if solved and solved_problem_ids:
             statement = statement.where(Problem.id.in_(solved_problem_ids))
@@ -54,20 +60,7 @@ def list_problems(
 
 def list_problem_tags(db: Session) -> list[str]:
     """Return all known tags across problems."""
-    rows = db.execute(select(Problem.tags_raw).where(Problem.tags_raw.is_not(None))).scalars().all()
-    tags: set[str] = set()
-    for raw_value in rows:
-        try:
-            parsed = json.loads(raw_value or "[]")
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(parsed, list):
-            continue
-        for item in parsed:
-            tag = str(item).strip()
-            if tag:
-                tags.add(tag)
-    return sorted(tags)
+    return list(db.scalars(select(ProblemTag.name).order_by(ProblemTag.name.asc())))
 
 
 def list_solved_problem_ids_for_user(db: Session, user_id: int) -> set[int]:
@@ -96,7 +89,10 @@ def get_problem_by_public_ref(db: Session, problem_ref: str) -> Problem | None:
 
     statement = (
         select(Problem)
-        .options(selectinload(Problem.test_cases))
+        .options(
+            selectinload(Problem.test_cases),
+            selectinload(Problem.tag_links).selectinload(ProblemTagAssignment.tag),
+        )
         .where(
             or_(
                 func.lower(Problem.domjudge_problem_id) == normalized.lower(),
@@ -110,7 +106,12 @@ def get_problem_by_public_ref(db: Session, problem_ref: str) -> Problem | None:
 
     if normalized.isdigit():
         return db.scalar(
-            select(Problem).options(selectinload(Problem.test_cases)).where(Problem.id == int(normalized))
+            select(Problem)
+            .options(
+                selectinload(Problem.test_cases),
+                selectinload(Problem.tag_links).selectinload(ProblemTagAssignment.tag),
+            )
+            .where(Problem.id == int(normalized))
         )
 
     return None

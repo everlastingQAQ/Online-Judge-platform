@@ -25,11 +25,32 @@ function renderOutputContent(value, emptyLabel) {
 
 function ResultMetaTable({ submission, judgeResults }) {
   const maxExecutionTime = judgeResults.length ? Math.max(...judgeResults.map((item) => item.execution_time_ms ?? 0)) : null;
-  const maxMemoryKb = judgeResults.length ? Math.max(...judgeResults.map((item) => item.memory_kb ?? 0)) : null;
+  const memoryValues = judgeResults.map((item) => item.memory_kb).filter((item) => item !== null && item !== undefined && item > 0);
+  const maxMemoryKb = memoryValues.length ? Math.max(...memoryValues) : null;
+  const authorLabel = submission.author_username ?? `User #${submission.user_id}`;
+  const problemLabel = submission.problem_title ?? `Problem #${submission.problem_id}`;
+  const problemTarget = submission.problem_public_id || submission.problem_slug || submission.problem_id;
 
   const columns = [
     { label: "#", value: submission.id },
-    { label: "Problem", value: submission.problem_title ?? `Problem #${submission.problem_id}` },
+    {
+      label: "Author",
+      value: submission.author_username ? (
+        <Link className="font-medium text-[color:var(--theme-accent-soft)] hover:underline" to={`/users/${encodeURIComponent(submission.author_username)}`}>
+          {authorLabel}
+        </Link>
+      ) : (
+        authorLabel
+      ),
+    },
+    {
+      label: "Problem",
+      value: (
+        <Link className="font-medium text-[color:var(--theme-accent-soft)] hover:underline" to={`/problems/${encodeURIComponent(String(problemTarget))}`}>
+          {problemLabel}
+        </Link>
+      ),
+    },
     { label: "Lang", value: formatLanguage(submission.language) },
     { label: "Verdict", value: <span className="inline-flex"><StatusBadge status={submission.status} /></span> },
     { label: "Time", value: formatDurationMs(maxExecutionTime) },
@@ -39,14 +60,14 @@ function ResultMetaTable({ submission, judgeResults }) {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-home-secondary-bg)]">
-      <div className="grid grid-cols-2 border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-muted)] md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 border-b border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--theme-muted)] md:grid-cols-4 xl:grid-cols-8">
         {columns.map((column) => (
           <div key={column.label} className="border-r border-[color:var(--theme-panel-border)] px-4 py-3 last:border-r-0">
             {column.label}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-2 text-sm text-[color:var(--theme-title)] md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 text-sm text-[color:var(--theme-title)] md:grid-cols-4 xl:grid-cols-8">
         {columns.map((column) => (
           <div key={column.label} className="flex min-h-16 items-center border-r border-[color:var(--theme-panel-border)] px-4 py-4 last:border-r-0">
             <div className="min-w-0 break-words">{column.value}</div>
@@ -93,8 +114,24 @@ export function SubmissionDetailPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let intervalId;
     let stopped = false;
+    let timeoutId = null;
+    let nextDelayMs = 2000;
+
+    function clearScheduledLoad() {
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+    }
+
+    function scheduleNextLoad() {
+      clearScheduledLoad();
+      timeoutId = window.setTimeout(() => {
+        void loadSubmission();
+      }, nextDelayMs);
+      nextDelayMs = Math.min(nextDelayMs + 2000, 10000);
+    }
 
     async function loadSubmission() {
       try {
@@ -107,28 +144,25 @@ export function SubmissionDetailPage() {
         setError("");
         setIsLoading(false);
 
-        if (data.status !== "PENDING" && data.status !== "RUNNING" && intervalId) {
-          window.clearInterval(intervalId);
+        if (data.status === "PENDING" || data.status === "RUNNING") {
+          scheduleNextLoad();
+        } else {
+          clearScheduledLoad();
         }
       } catch (loadError) {
         if (!stopped) {
           setError(loadError.message);
           setIsLoading(false);
-          if (intervalId) {
-            window.clearInterval(intervalId);
-          }
+          clearScheduledLoad();
         }
       }
     }
 
-    loadSubmission();
-    intervalId = window.setInterval(loadSubmission, 2000);
+    void loadSubmission();
 
     return () => {
       stopped = true;
-      if (intervalId) {
-        window.clearInterval(intervalId);
-      }
+      clearScheduledLoad();
     };
   }, [id]);
 
@@ -145,7 +179,7 @@ export function SubmissionDetailPage() {
   }
 
   const judgeResults = submission.judge_results ?? [];
-  const codeHeight = Math.min(Math.max((submission.source_code?.split("\n").length ?? 1) * 24 + 28, 240), 512);
+  const defaultCodeHeight = 420;
   return (
     <div className="grid gap-4">
       <section className="panel p-5">
@@ -169,8 +203,8 @@ export function SubmissionDetailPage() {
           </div>
         </div>
         <div className="submission-code-shell">
-          <Suspense fallback={<div className="submission-code-loading" style={{ minHeight: `${codeHeight}px` }}>源码高亮加载中...</div>}>
-            <SubmissionCodeViewer value={submission.source_code ?? ""} language={submission.language} height={codeHeight} />
+          <Suspense fallback={<div className="submission-code-loading" style={{ minHeight: `${defaultCodeHeight}px` }}>源码高亮加载中...</div>}>
+            <SubmissionCodeViewer value={submission.source_code ?? ""} language={submission.language} height={defaultCodeHeight} />
           </Suspense>
         </div>
       </section>

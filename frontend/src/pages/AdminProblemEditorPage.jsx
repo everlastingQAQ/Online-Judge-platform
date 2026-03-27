@@ -42,6 +42,13 @@ const emptyTestCaseForm = {
   is_sample: false,
 };
 
+function parseTags(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 function validateProblemForm(form) {
   if (!form.title.trim()) {
     return "题目标题不能为空。";
@@ -179,6 +186,7 @@ export function AdminProblemEditorPage() {
   const [isImportingTestCaseDirectory, setIsImportingTestCaseDirectory] = useState(false);
   const [isExportingPackage, setIsExportingPackage] = useState(false);
   const importTestCaseDirectoryRef = useRef(null);
+  const parsedTags = parseTags(form.tags);
 
   useEffect(() => {
     if (isCreateMode) {
@@ -359,6 +367,11 @@ export function AdminProblemEditorPage() {
     }
   }
 
+  function handleRemoveTag(tagToRemove) {
+    const nextTags = parsedTags.filter((tag) => tag !== tagToRemove);
+    setForm((current) => ({ ...current, tags: nextTags.join(", ") }));
+  }
+
   if (isLoading) {
     return <div className="panel p-8 text-sm text-[color:var(--theme-text)]">题目编辑数据加载中...</div>;
   }
@@ -449,6 +462,26 @@ export function AdminProblemEditorPage() {
                 value={form.tags}
                 onChange={(event) => setForm((current) => ({ ...current, tags: event.target.value }))}
               />
+              {parsedTags.length ? (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {parsedTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-2 rounded-full border border-[color:var(--theme-panel-border)] bg-[color:var(--theme-panel-soft)] px-3 py-1 text-sm text-[color:var(--theme-title)]"
+                    >
+                      <span>#{tag}</span>
+                      <button
+                        className="rounded-full border border-[color:var(--theme-panel-border)] px-1.5 py-0 text-xs leading-none text-[color:var(--theme-text-muted)] transition hover:bg-[color:var(--theme-hover-bg)] hover:text-[color:var(--theme-title)]"
+                        type="button"
+                        onClick={() => handleRemoveTag(tag)}
+                        aria-label={`删除标签 ${tag}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
             </label>
 
             <label className="grid gap-2">
@@ -531,10 +564,7 @@ export function AdminProblemEditorPage() {
           <div className="mt-3 flex flex-wrap gap-3 text-sm text-[color:var(--theme-text)]">
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">/problem/{getProblemPublicId(form) || "public-id"}</span>
             <span className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">{form.difficulty}</span>
-            {(form.tags || "")
-              .split(",")
-              .map((item) => item.trim())
-              .filter(Boolean)
+            {parsedTags
               .slice(0, 4)
               .map((tag) => (
                 <span key={tag} className="rounded-full border border-[color:var(--theme-panel-border)] px-3 py-1">
