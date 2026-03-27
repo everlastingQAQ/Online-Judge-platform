@@ -1,14 +1,23 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../hooks/useAuth";
 import { PageHeader } from "../components/ui/PageHeader";
 import { registerUser } from "../services/auth";
 
 export function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { isAuthenticated } = useAuth();
+  const searchParams = new URLSearchParams(location.search);
+  const redirectTarget = searchParams.get("from") || location.state?.from || "/problems";
   const [form, setForm] = useState({ username: "", email: "", password: "", confirm_password: "" });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (isAuthenticated) {
+    return <Navigate to={redirectTarget} replace />;
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();

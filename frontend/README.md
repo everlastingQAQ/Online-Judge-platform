@@ -1,149 +1,104 @@
 # Frontend
 
-教学版 OJ 的前端，当前已经覆盖题库、比赛、提交、排行榜、个人主页和管理员管理台。
+前端是基于 `React + Vite + Tailwind CSS` 的单页应用，负责用户端页面、管理后台页面和提交交互体验。编辑器使用 `CodeMirror`，数学公式渲染使用 `KaTeX`。
 
-## 当前已完成
+## 当前页面覆盖
 
-- React + Vite 工程骨架
-- Tailwind CSS 配置
-- `react-router-dom` 路由结构
-- 顶部导航栏
-- 登录页
-- 注册页
-- 题目列表页
-- 题目详情页
-- 比赛列表页
-- 比赛详情页
-- 比赛排行榜页
-- 比赛报名
-- 比赛内我的提交列表
-- 报名名单
-- 封榜榜单展示
-- 报名名单导出
-- 历史榜单快照导出
-- 提交记录页
-- 提交筛选
-- 提交详情页
-- 排行榜页
-- 个人主页
-- `axios` API 接入
-- `VITE_API_BASE_URL` 环境变量配置
-- Vite `/api` 代理
-- token 本地持久化
-- 提交详情轮询状态更新
-- 管理员题目管理页面
-- 管理员题目批量导入 / 导出
-- 管理员比赛管理页面
+页面都在 [frontend/src/pages](/home/everlasting/Online_judge_platform/frontend/src/pages)：
 
-## 当前路由
+- `HomePage.jsx`：首页
+- `ProblemsPage.jsx` / `ProblemDetailPage.jsx`：题库与题目详情
+- `ProblemDiscussion*.jsx`：题目讨论
+- `SubmissionsPage.jsx` / `SubmissionDetailPage.jsx`：提交记录与提交详情
+- `ContestsPage.jsx` / `ContestDetailPage.jsx` / `ContestLeaderboardPage.jsx`：比赛相关页面
+- `LeaderboardPage.jsx`：总排行榜
+- `ProfilePage.jsx` / `SettingsPage.jsx`：个人中心与设置
+- `BlogsPage.jsx` / `BlogDetailPage.jsx` / `BlogEditorPage.jsx`：博客模块
+- `Admin*.jsx`：后台题目、比赛、用户、判题管理
 
-- `/login`
-- `/register`
-- `/problems`
-- `/problems/:id`
-- `/contests`
-- `/contests/:id`
-- `/contests/:id/leaderboard`
-- `/leaderboard`
-- `/profile`
-- `/submissions`
-- `/submissions/:id`
-- `/admin/problems`
-- `/admin/problems/new`
-- `/admin/problems/:id`
-- `/admin/contests`
-- `/admin/contests/new`
-- `/admin/contests/:id`
+## 当前前端能力
+
+- 登录、注册、鉴权状态持久化
+- 题库筛选、标签筛选、搜索、分页
+- 题目详情、样例、提交代码、语言切换
+- CodeMirror 在线编辑器
+- 提交详情页状态更新
+- 比赛报名、比赛榜单、比赛内提交
+- 总排行榜与用户主页
+- 博客与题目讨论
+- 后台题目、比赛、用户、判题管理
+- 默认头像本地缓存地址接入
+
+## 体验优化点
+
+当前前端已经落地的几个优化：
+
+- 提交详情页使用退避轮询，不再固定每 2 秒请求一次
+- 默认头像仍然保持 Minecraft 风格，但优先走本地缓存地址
+- 题库分页在单页时不会渲染空白分页框
+- 代码编辑区默认固定高度，减少页面跳动
 
 ## 目录结构
 
 ```text
 frontend/
-├── .env.example
-├── README.md
-├── index.html
+├── src/
+│   ├── components/         可复用组件
+│   ├── pages/              页面组件
+│   ├── router/             路由配置
+│   ├── services/           API 调用封装
+│   ├── utils/              工具函数与显示格式化
+│   ├── main.jsx
+│   └── index.css
 ├── package.json
-├── postcss.config.js
-├── tailwind.config.js
 ├── vite.config.js
-└── src/
-    ├── main.jsx
-    ├── index.css
-    ├── router/
-    ├── components/
-    │   ├── layout/
-    │   ├── problem/
-    │   ├── submission/
-    │   └── ui/
-    ├── pages/
-    └── services/
+└── .env.example
 ```
 
 ## 本地运行
 
-1. 进入目录：
-
 ```bash
-cd frontend
-```
-
-2. 安装依赖：
-
-```bash
+cd /home/everlasting/Online_judge_platform/frontend
 npm install
-```
-
-3. 配置环境变量：
-
-```bash
 cp .env.example .env
+npm run dev
 ```
 
-推荐默认配置：
+推荐 `.env`：
 
 ```env
 VITE_API_BASE_URL=/api
 VITE_DEV_PROXY_TARGET=http://127.0.0.1:8003
 ```
 
-这样前端会通过 Vite 代理把 `/api` 请求转发到 backend。
-好处是无论你用 `localhost`、`127.0.0.1` 还是局域网 IP 访问前端，浏览器都不会把 API 请求错误地发到访问者自己的 `127.0.0.1`。
+这样前端会通过 Vite 代理访问后端，避免开发环境下 `127.0.0.1` 误指向客户端本机的问题。
 
-4. 启动开发服务器：
+## 常用命令
 
 ```bash
 npm run dev
+npm run build
+npm run preview
 ```
 
-默认访问地址通常为：
+## 主要依赖
 
-- `http://127.0.0.1:5173`
+见 [package.json](/home/everlasting/Online_judge_platform/frontend/package.json)：
 
-## 当前阶段说明
+- `react`
+- `react-router-dom`
+- `axios`
+- `@uiw/react-codemirror`
+- `@codemirror/lang-*`
+- `katex`
 
-这一版已经接入：
+## 与后端的约定
 
-- 登录 / 注册
-- 题目列表
-- 题目详情
-- 比赛列表
-- 比赛详情
-- 比赛报名
-- 比赛内我的提交
-- 比赛排行榜
-- 排行榜
-- 个人主页
-- 提交代码
-- 全站提交 / 我的提交
-- 提交筛选
-- 提交详情状态轮询
-- 管理员题目与测试点维护
-- 管理员题目批量导入 / 导出
-- 管理员比赛维护
-- 管理员比赛报名名单导出与揭榜快照导出
+- API 前缀默认是 `/api`
+- 提交详情页会在 `PENDING / RUNNING` 状态下自动轮询
+- 头像地址通过统一工具函数生成，上传头像与默认头像都在同一套组件里渲染
 
-说明：
+如果你在改前端交互，建议同时看：
 
-- 推荐把 `VITE_API_BASE_URL` 保持为 `/api`
-- 开发环境通过 `VITE_DEV_PROXY_TARGET` 指向 backend，例如 `http://127.0.0.1:8003`
-- 如果你确实要直连 backend，也可以把 `VITE_API_BASE_URL` 改成完整后端地址
+- [backend/README.md](/home/everlasting/Online_judge_platform/backend/README.md)
+- [docs/architecture.md](/home/everlasting/Online_judge_platform/docs/architecture.md)

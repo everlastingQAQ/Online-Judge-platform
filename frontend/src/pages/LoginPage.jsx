@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../hooks/useAuth";
 import { PageHeader } from "../components/ui/PageHeader";
 import { loginUser } from "../services/auth";
 import { persistAuthSession } from "../services/authStorage";
@@ -8,12 +9,17 @@ import { persistAuthSession } from "../services/authStorage";
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { isAuthenticated } = useAuth();
   const searchParams = new URLSearchParams(location.search);
   const sessionExpired = searchParams.get("expired") === "1";
   const redirectTarget = searchParams.get("from") || location.state?.from || "/problems";
   const [form, setForm] = useState({ login: "", password: "" });
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (isAuthenticated) {
+    return <Navigate to={redirectTarget} replace />;
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
