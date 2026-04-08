@@ -31,6 +31,7 @@ class JudgeOverviewResponse(BaseModel):
     """Admin judge overview dashboard payload."""
 
     judge_backend: str
+    supported_languages: list[ProgrammingLanguage] = Field(default_factory=list)
     can_view_failed_submissions: bool = False
     queue_length: int | None = None
     queue_error: str | None = None

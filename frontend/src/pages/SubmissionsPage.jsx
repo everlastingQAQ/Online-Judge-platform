@@ -29,14 +29,9 @@ const languageOptions = [
   { value: "", label: "全部语言" },
   { value: "c11", label: "C11 (GCC 13)" },
   { value: "cpp20", label: "C++20 (GCC 13)" },
-  { value: "csharp", label: "C# (.NET 8)" },
-  { value: "go", label: "Go 1.22" },
   { value: "java17", label: "Java 17 (OpenJDK 17)" },
   { value: "javascript", label: "JavaScript (Node 20)" },
-  { value: "kotlin", label: "Kotlin 2.1" },
-  { value: "php", label: "PHP 8.3" },
   { value: "python311", label: "Python 3.11" },
-  { value: "rust", label: "Rust 1.77" },
 ];
 
 const defaultPage = {

@@ -26,6 +26,8 @@ const RANDOM_MINECRAFT_NAMES = [
   "CaptainSparklez",
 ];
 
+const DEFAULT_MINECRAFT_AVATAR_NAME = "Steve";
+
 export function sanitizeAvatarName(value) {
   const trimmed = String(value ?? "").trim();
   return /^[A-Za-z0-9_]{1,16}$/.test(trimmed) ? trimmed : "";
@@ -36,14 +38,19 @@ export function getRandomAvatarName() {
 }
 
 export function resolveAvatarName(avatarKey, username) {
+  const normalizedUsername = sanitizeAvatarName(username);
+  if (!normalizedUsername) {
+    return DEFAULT_MINECRAFT_AVATAR_NAME;
+  }
+
   const direct = sanitizeAvatarName(avatarKey);
   if (direct) {
     return direct;
   }
   if (LEGACY_AVATAR_KEYS.has(String(avatarKey ?? ""))) {
-    return sanitizeAvatarName(username) || "Notch";
+    return normalizedUsername;
   }
-  return sanitizeAvatarName(username) || "Notch";
+  return normalizedUsername;
 }
 
 function buildDefaultAvatarSvg(seed) {

@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_optional_current_user
 from app.core.config import settings
-from app.core.enums import JudgeStatus
+from app.core.enums import JudgeStatus, SUPPORTED_SUBMISSION_LANGUAGES
 from app.core.roles import is_admin_user
 from app.models.user import User
 from app.schemas.judge_admin import JudgeFailureSubmissionRead, JudgeOverviewResponse
+from app.services.judge0_service import get_supported_judge0_languages
 from app.services.judge_queue_service import get_queue_length, get_worker_heartbeat
 from app.services.submission_service import (
     get_accepted_trend,
@@ -91,8 +92,13 @@ def read_judge_overview(
             else "stale"
         )
 
+    supported_languages = list(SUPPORTED_SUBMISSION_LANGUAGES)
+    if settings.judge_backend == "judge0":
+        supported_languages = get_supported_judge0_languages()
+
     return JudgeOverviewResponse(
         judge_backend=settings.judge_backend,
+        supported_languages=supported_languages,
         can_view_failed_submissions=is_admin,
         queue_length=queue_length,
         queue_error=queue_error,

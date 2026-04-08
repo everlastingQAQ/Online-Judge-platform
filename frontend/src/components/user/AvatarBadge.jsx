@@ -9,7 +9,7 @@ export function AvatarBadge({ avatarKey, username, size = 44, className = "" }) 
       decoding="async"
       referrerPolicy="no-referrer"
       onError={(event) => {
-        const fallbackSrc = buildAvatarUrl("Notch", username);
+        const fallbackSrc = buildAvatarUrl("Steve", username);
         if (event.currentTarget.src === fallbackSrc) {
           event.currentTarget.onerror = null;
           event.currentTarget.removeAttribute("src");

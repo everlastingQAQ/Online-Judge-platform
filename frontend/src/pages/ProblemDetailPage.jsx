@@ -9,6 +9,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { ProblemDiscussionSection } from "../components/problem/ProblemDiscussionSection";
 import { SelectField } from "../components/ui/SelectField";
 import { fetchContestDetail } from "../services/contests";
+import { fetchJudgeOverview } from "../services/judge";
 import { fetchProblemDetail } from "../services/problems";
 import { createSubmission, fetchMySubmissions } from "../services/submissions";
 import { getAccessToken } from "../services/authStorage";
@@ -20,15 +21,12 @@ const ProblemCodeEditor = lazy(() => import("../components/problem/ProblemCodeEd
 const submitLanguageOptions = [
   { value: "c11", label: "C11 (GCC 13)" },
   { value: "cpp20", label: "C++20 (GCC 13)" },
-  { value: "csharp", label: "C# (.NET 8)" },
-  { value: "go", label: "Go 1.22" },
   { value: "java17", label: "Java 17 (OpenJDK 17)" },
   { value: "javascript", label: "JavaScript (Node 20)" },
-  { value: "kotlin", label: "Kotlin 2.1" },
-  { value: "php", label: "PHP 8.3" },
   { value: "python311", label: "Python 3.11" },
-  { value: "rust", label: "Rust 1.77" },
 ];
+
+const submitLanguageOptionMap = new Map(submitLanguageOptions.map((item) => [item.value, item]));
 
 function looksLikeHtml(value) {
   return /<[a-zA-Z/][^>]*>/.test(String(value ?? ""));
@@ -122,6 +120,7 @@ export function ProblemDetailPage() {
   const [contestSolvedProblemIds, setContestSolvedProblemIds] = useState([]);
   const [contestAttemptedProblemIds, setContestAttemptedProblemIds] = useState([]);
   const [latestSubmissionDraft, setLatestSubmissionDraft] = useState(null);
+  const [supportedSubmitLanguages, setSupportedSubmitLanguages] = useState(submitLanguageOptions.map((item) => item.value));
   const fileInputRef = useRef(null);
   const draftLoadedRef = useRef(false);
   const recoveredSubmissionAppliedRef = useRef(false);
@@ -188,6 +187,45 @@ export function ProblemDetailPage() {
   useEffect(() => {
     setIsDiscussionVisible(false);
   }, [contestId, problem?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSupportedLanguages() {
+      try {
+        const overview = await fetchJudgeOverview();
+        if (cancelled) {
+          return;
+        }
+
+        const nextSupportedLanguages = Array.isArray(overview.supported_languages)
+          ? overview.supported_languages.filter((value) => submitLanguageOptionMap.has(value))
+          : [];
+        if (nextSupportedLanguages.length) {
+          setSupportedSubmitLanguages(nextSupportedLanguages);
+          return;
+        }
+      } catch (_) {
+        // Keep the default language set when the overview endpoint is unavailable.
+      }
+
+      if (!cancelled) {
+        setSupportedSubmitLanguages(["c11", "cpp20", "java17", "javascript", "python311"]);
+      }
+    }
+
+    loadSupportedLanguages();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (supportedSubmitLanguages.includes(language)) {
+      return;
+    }
+    setLanguage(supportedSubmitLanguages[0] ?? "cpp20");
+  }, [language, supportedSubmitLanguages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -343,6 +381,13 @@ export function ProblemDetailPage() {
     showFeedback(message, { tone: "success" });
   }
 
+  function handleLanguageChange(nextLanguage) {
+    // Once the user explicitly picks a language, don't let auto-recovery
+    // force the selector back to the last submission's language.
+    recoveredSubmissionAppliedRef.current = true;
+    setLanguage(nextLanguage);
+  }
+
   async function handleSubmit() {
     if (!getAccessToken()) {
       navigate("/login", {
@@ -476,6 +521,7 @@ export function ProblemDetailPage() {
     lines: sourceCode.split("\n").length,
     chars: sourceCode.length,
   };
+  const activeSubmitLanguageOptions = submitLanguageOptions.filter((item) => supportedSubmitLanguages.includes(item.value));
   const defaultEditorHeight = 520;
   const editorHeight = autoHeight ? Math.max(codeStats.lines * 28 + 36, 420) : defaultEditorHeight;
 
@@ -641,9 +687,9 @@ export function ProblemDetailPage() {
                 <span>Language</span>
                 <SelectField
                   className="problem-submit-language-select"
-                  options={submitLanguageOptions}
+                  options={activeSubmitLanguageOptions}
                   value={language}
-                  onChange={setLanguage}
+                  onChange={handleLanguageChange}
                 />
               </label>
             </div>

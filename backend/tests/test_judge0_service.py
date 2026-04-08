@@ -52,6 +52,40 @@ def test_judge0_client_resolves_multifile_language_id(monkeypatch) -> None:
     assert client.resolve_multifile_language_id() == 89
 
 
+def test_get_supported_judge0_languages_intersects_multifile_and_runtime_languages(monkeypatch) -> None:
+    monkeypatch.setattr(
+        judge0_service,
+        "_fetch_judge0_languages",
+        lambda base_url, token: (
+            {"id": 50, "name": "C (GCC 9.2.0)"},
+            {"id": 54, "name": "C++ (GCC 9.2.0)"},
+            {"id": 62, "name": "Java (OpenJDK 13.0.1)"},
+            {"id": 71, "name": "Python (3.8.1)"},
+            {"id": 89, "name": "Multi-file program"},
+        ),
+    )
+
+    supported = judge0_service.get_supported_judge0_languages()
+
+    assert supported == [
+        ProgrammingLanguage.C11,
+        ProgrammingLanguage.CPP20,
+        ProgrammingLanguage.JAVA17,
+        ProgrammingLanguage.PYTHON311,
+    ]
+
+
+def test_get_supported_judge0_languages_falls_back_when_language_probe_fails(monkeypatch) -> None:
+    def _raise(*args, **kwargs):
+        raise judge0_service.Judge0Error("boom")
+
+    monkeypatch.setattr(judge0_service, "_fetch_judge0_languages", _raise)
+
+    supported = judge0_service.get_supported_judge0_languages()
+
+    assert supported == list(judge0_service.JUDGE0_FALLBACK_SUPPORTED_LANGUAGES)
+
+
 def test_build_multifile_submission_bundle_contains_scripts_and_tests() -> None:
     test_cases = [
         type("Case", (), {"input_data": "1 2\n", "expected_output": "3\n"})(),
@@ -79,6 +113,20 @@ def test_build_multifile_submission_bundle_contains_scripts_and_tests() -> None:
 
         compile_script = archive.read("compile").decode("utf-8")
         assert "g++ -std=c++20 -O2 -pipe -o program main.cpp" in compile_script
+
+
+def test_build_multifile_submission_bundle_normalizes_bom_and_crlf_for_cpp_comments() -> None:
+    encoded_bundle = judge0_service._build_multifile_submission_bundle(
+        language=ProgrammingLanguage.CPP20,
+        source_code="\ufeff// 注释\r\n#include <bits/stdc++.h>\r\nint main(){return 0;}\r\n",
+        test_cases=[],
+        time_limit_ms=1000,
+    )
+
+    archive_bytes = base64.b64decode(encoded_bundle.encode("ascii"))
+    with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+        source = archive.read("main.cpp").decode("utf-8")
+        assert source == "// 注释\n#include <bits/stdc++.h>\nint main(){return 0;}\n"
 
 
 def test_parse_multifile_judge_report_reads_embedded_report() -> None:

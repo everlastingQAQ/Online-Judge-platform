@@ -26,6 +26,15 @@ class ProgrammingLanguage(str, Enum):
     RUST = "rust"
 
 
+SUPPORTED_SUBMISSION_LANGUAGES: tuple[ProgrammingLanguage, ...] = (
+    ProgrammingLanguage.C11,
+    ProgrammingLanguage.CPP20,
+    ProgrammingLanguage.JAVA17,
+    ProgrammingLanguage.JAVASCRIPT,
+    ProgrammingLanguage.PYTHON311,
+)
+
+
 class JudgeStatus(str, Enum):
     """Unified status enum for submissions and testcase results."""
 

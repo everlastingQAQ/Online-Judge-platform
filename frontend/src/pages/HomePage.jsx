@@ -29,9 +29,9 @@ export function HomePage() {
     <div className="grid gap-8">
       <section className={["home-hero", isAuthenticated ? "home-hero-single" : ""].filter(Boolean).join(" ")}>
         <div className="home-hero-copy">
-          <div className="home-eyebrow">WUSTACM OJ</div>
+          <div className="home-eyebrow">DEMO</div>
           <h1 className={["home-title", isAuthenticated ? "home-title-inline" : ""].filter(Boolean).join(" ")}>
-            <span className="home-title-main">欢迎来到 WUSTACM OnlineJudge</span>
+            <span className="home-title-main">欢迎来到 DEMO OnlineJudge</span>
           </h1>
         </div>
 

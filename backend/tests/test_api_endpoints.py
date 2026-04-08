@@ -22,6 +22,7 @@ from app.api.endpoints.problems import read_problems
 from app.core.config import settings
 from app.core.enums import JudgeStatus
 from app.models import User
+from app.services.avatar_service import resolve_avatar_name
 from tests.helpers import (
     attach_problem_to_contest,
     create_blog_comment,
@@ -380,6 +381,10 @@ def test_change_current_user_avatar_updates_avatar_key(db_session, sample_user) 
     )
 
     assert payload.avatar_key == "Notch"
+
+
+def test_resolve_avatar_name_falls_back_to_steve_for_non_english_username() -> None:
+    assert resolve_avatar_name(None, "张三同学很长很长") == "Steve"
 
 
 def test_change_current_user_avatar_random_updates_to_supported_key(db_session, sample_user) -> None:

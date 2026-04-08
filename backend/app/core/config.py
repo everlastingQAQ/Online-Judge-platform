@@ -11,7 +11,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 class Settings(BaseSettings):
     """Central settings object for the backend service."""
 
-    app_name: str = "wustacm_oj-beta Backend"
+    app_name: str = "demo Backend"
     app_env: str = "development"
     app_host: str = "0.0.0.0"
     app_port: int = 8000

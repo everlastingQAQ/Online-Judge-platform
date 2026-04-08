@@ -18,7 +18,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
-from app.core.enums import JudgeStatus, ProgrammingLanguage
+from app.core.enums import JudgeStatus, ProgrammingLanguage, SUPPORTED_SUBMISSION_LANGUAGES
 from app.db.session import SessionLocal
 from app.models.judge_result import JudgeResult
 from app.models.submission import Submission
@@ -48,6 +48,10 @@ LANGUAGE_NAME_PATTERNS: dict[ProgrammingLanguage, list[str]] = {
     ProgrammingLanguage.PYTHON311: ["python", "py"],
     ProgrammingLanguage.RUST: ["rust"],
 }
+
+JUDGE0_FALLBACK_SUPPORTED_LANGUAGES: tuple[ProgrammingLanguage, ...] = SUPPORTED_SUBMISSION_LANGUAGES
+
+JUDGE0_MULTI_FILE_ALLOWED_LANGUAGES: tuple[ProgrammingLanguage, ...] = JUDGE0_FALLBACK_SUPPORTED_LANGUAGES
 
 JUDGE0_INFRASTRUCTURE_ERROR_HINTS = (
     "No such file or directory @ rb_sysopen - /box/",
@@ -119,6 +123,7 @@ def judge_submission_with_judge0(submission_id: int) -> JudgeExecutionOutcome:
         try:
             try:
                 client = Judge0Client()
+                _ensure_judge0_language_is_supported(submission.language)
                 multifile_language_id = client.resolve_multifile_language_id()
                 submission_bundle = _build_multifile_submission_bundle(
                     language=submission.language,
@@ -205,12 +210,9 @@ class Judge0Client:
 
     def resolve_language_id(self, language: ProgrammingLanguage) -> int:
         languages = _fetch_judge0_languages(self.base_url, settings.judge0_api_token)
-        patterns = LANGUAGE_NAME_PATTERNS[language]
-        for pattern in patterns:
-            for item in languages:
-                name = str(item.get("name") or "")
-                if pattern in name.lower():
-                    return int(item["id"])
+        match = _find_judge0_language_match(language, languages)
+        if match is not None:
+            return int(match["id"])
         raise Judge0Error(f"Judge0 does not provide a compatible runtime for language: {language.value}")
 
     def resolve_multifile_language_id(self) -> int:
@@ -413,6 +415,45 @@ class Judge0Client:
         return results
 
 
+def get_supported_judge0_languages() -> list[ProgrammingLanguage]:
+    """Return OJ languages currently supported by the configured Judge0 runtime."""
+    try:
+        languages = _fetch_judge0_languages(settings.judge0_base_url.rstrip("/"), settings.judge0_api_token)
+    except Judge0Error:
+        return list(JUDGE0_FALLBACK_SUPPORTED_LANGUAGES)
+
+    multifile_available = any(
+        JUDGE0_MULTI_FILE_LANGUAGE_PATTERN in str(item.get("name") or "").strip().lower()
+        for item in languages
+    )
+    if not multifile_available:
+        return []
+
+    supported: list[ProgrammingLanguage] = []
+    for language in JUDGE0_MULTI_FILE_ALLOWED_LANGUAGES:
+        if _find_judge0_language_match(language, languages) is not None:
+            supported.append(language)
+    return supported
+
+
+def _ensure_judge0_language_is_supported(language: ProgrammingLanguage) -> None:
+    supported = get_supported_judge0_languages()
+    if language in supported:
+        return
+    supported_labels = ", ".join(item.value for item in supported) if supported else "none"
+    raise Judge0Error(f"Judge0 does not currently support language: {language.value}. Supported languages: {supported_labels}")
+
+
+def _find_judge0_language_match(language: ProgrammingLanguage, languages: tuple[dict, ...]) -> dict | None:
+    patterns = LANGUAGE_NAME_PATTERNS[language]
+    for pattern in patterns:
+        for item in languages:
+            name = str(item.get("name") or "")
+            if pattern in name.lower():
+                return item
+    return None
+
+
 def _build_multifile_submission_bundle(
     *,
     language: ProgrammingLanguage,
@@ -420,7 +461,8 @@ def _build_multifile_submission_bundle(
     test_cases: list[TestCase],
     time_limit_ms: int,
 ) -> str:
-    runtime_spec = _build_multifile_runtime_spec(language, source_code)
+    normalized_source_code = _normalize_submission_source_code(source_code)
+    runtime_spec = _build_multifile_runtime_spec(language, normalized_source_code)
     tests_payload = [
         {
             "i": test_case.input_data,
@@ -436,7 +478,7 @@ def _build_multifile_submission_bundle(
 
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        _write_zip_entry(archive, runtime_spec.source_filename, source_code)
+        _write_zip_entry(archive, runtime_spec.source_filename, normalized_source_code)
         _write_zip_entry(archive, "meta.json", json.dumps(metadata, separators=(",", ":")))
         _write_zip_entry(archive, "tests.json", json.dumps(tests_payload, ensure_ascii=False, separators=(",", ":")))
         _write_zip_entry(archive, "judge_runner.py", _build_judge_runner_script())
@@ -445,6 +487,14 @@ def _build_multifile_submission_bundle(
             _write_zip_entry(archive, "compile", runtime_spec.compile_script, executable=True)
 
     return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def _normalize_submission_source_code(source_code: str) -> str:
+    """Normalize hidden text artifacts that can break Judge0 compilation."""
+    normalized = source_code.replace("\r\n", "\n").replace("\r", "\n")
+    if normalized.startswith("\ufeff"):
+        normalized = normalized.removeprefix("\ufeff")
+    return normalized
 
 
 def _build_multifile_runtime_spec(language: ProgrammingLanguage, source_code: str) -> MultiFileRuntimeSpec:

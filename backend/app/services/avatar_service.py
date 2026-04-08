@@ -14,6 +14,7 @@ from PIL import Image, ImageOps
 import requests
 
 AVATAR_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_]{1,16}$")
+DEFAULT_MINECRAFT_AVATAR_NAME = "Steve"
 AVATAR_UPLOAD_MAX_BYTES = 512 * 1024
 AVATAR_RENDER_SIZE = 256
 RANDOM_AVATAR_NAMES = [
@@ -99,7 +100,7 @@ def is_valid_avatar_key(value: str) -> bool:
 def pick_default_avatar_key(seed: str) -> str:
     """Use the username-like seed itself as the default avatar when possible."""
     username = seed.split(":", 1)[0]
-    return sanitize_avatar_name(username) or "Notch"
+    return sanitize_avatar_name(username) or DEFAULT_MINECRAFT_AVATAR_NAME
 
 
 def pick_random_avatar_key() -> str:
@@ -109,12 +110,16 @@ def pick_random_avatar_key() -> str:
 
 def resolve_avatar_name(value: str | None, username: str) -> str:
     """Map legacy avatar keys to a real Minecraft username."""
+    normalized_username = sanitize_avatar_name(username)
+    if not normalized_username:
+        return DEFAULT_MINECRAFT_AVATAR_NAME
+
     candidate = sanitize_avatar_name(value)
     if candidate:
         return candidate
     if value in LEGACY_AVATAR_KEYS:
-        return sanitize_avatar_name(username) or "Notch"
-    return sanitize_avatar_name(username) or "Notch"
+        return normalized_username
+    return normalized_username
 
 
 def is_uploaded_avatar_path(value: str | None) -> bool:

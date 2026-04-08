@@ -51,9 +51,9 @@ export function NavBar() {
             </div>
             <div>
               <div className="nav-brand-title text-[13px] font-semibold uppercase tracking-[0.3em]">
-                WUSTACM OJ
+                DEMO
               </div>
-              <div className="nav-brand-copy text-xs">WUSTACM OJ</div>
+              <div className="nav-brand-copy text-xs">DEMO</div>
             </div>
           </NavLink>
 

@@ -14,6 +14,7 @@ from app.schemas.auth import LoginRequest, TokenResponse
 from app.schemas.user import UserActionMessage, UserAvatarUpdate, UserCreate, UserEmailUpdate, UserPasswordUpdate, UserRead
 from app.services.avatar_service import (
     AVATAR_UPLOAD_MAX_BYTES,
+    DEFAULT_MINECRAFT_AVATAR_NAME,
     build_uploaded_avatar_path,
     is_valid_avatar_key,
     normalize_avatar_content_type,
@@ -122,7 +123,9 @@ def change_current_user_avatar(
     avatar_seed = (
         pick_random_avatar_key()
         if payload.avatar_key == "random"
-        else sanitize_avatar_name(payload.avatar_key) or sanitize_avatar_name(current_user.username) or "OJ"
+        else sanitize_avatar_name(payload.avatar_key)
+        or sanitize_avatar_name(current_user.username)
+        or DEFAULT_MINECRAFT_AVATAR_NAME
     )
     old_avatar = current_user.avatar_key
 

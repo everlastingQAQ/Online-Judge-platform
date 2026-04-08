@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin_user, get_current_user, get_db
-from app.core.enums import JudgeStatus, ProgrammingLanguage
+from app.core.enums import JudgeStatus, ProgrammingLanguage, SUPPORTED_SUBMISSION_LANGUAGES
 from app.core.roles import is_admin_user
 from app.models.user import User
 from app.schemas.submission import JudgeResultRead, SubmissionCreate, SubmissionDetail, SubmissionPage, SubmissionRead
@@ -22,6 +22,9 @@ from app.services.submission_service import (
 )
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
+
+
+SUPPORTED_SUBMISSION_LANGUAGE_VALUES = {language.value for language in SUPPORTED_SUBMISSION_LANGUAGES}
 
 
 def _build_submission_read(submission) -> SubmissionRead:
@@ -125,6 +128,12 @@ def submit_code(
     problem = get_problem_by_id(db, payload.problem_id)
     if problem is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Problem not found")
+
+    if payload.language.value not in SUPPORTED_SUBMISSION_LANGUAGE_VALUES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported language. Available languages: c11, cpp20, java17, javascript, python311.",
+        )
 
     if payload.contest_id is not None:
         contest = get_contest_by_id(db, payload.contest_id)

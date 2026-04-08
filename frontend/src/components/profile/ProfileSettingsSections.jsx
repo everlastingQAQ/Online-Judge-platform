@@ -7,7 +7,6 @@ import { useAuth } from "../../hooks/useAuth";
 import { updateMyAvatar, updateMyEmail, updateMyPassword, uploadMyAvatar } from "../../services/auth";
 import { clearAuthSession, getAccessToken, persistAuthSession } from "../../services/authStorage";
 import { useTheme } from "../theme/ThemeProvider";
-import { resolveAvatarName } from "../../utils/avatars";
 
 const themeOptions = [
   { id: "light", label: "浅色模式", description: "更适合白天浏览，正文和卡片层级更清楚。" },
@@ -113,7 +112,7 @@ export function ProfileSettingsSections() {
                   setMessage("");
                   setError("");
                   try {
-                    const nextUser = await updateMyAvatar({ avatar_key: user.username });
+                    const nextUser = await updateMyAvatar({ avatar_key: "Steve" });
                     persistAuthSession(getAccessToken(), nextUser);
                     setAvatarFileName("");
                     if (avatarInputRef.current) {

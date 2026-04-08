@@ -1,6 +1,6 @@
-const TOKEN_KEY = "wustacm-oj-beta-token";
-const USER_KEY = "wustacm-oj-beta-user";
-const AUTH_EVENT = "wustacm-oj-beta-auth-changed";
+const TOKEN_KEY = "demo-token";
+const USER_KEY = "demo-user";
+const AUTH_EVENT = "demo-auth-changed";
 
 function notifyAuthChanged() {
   window.dispatchEvent(new Event(AUTH_EVENT));
