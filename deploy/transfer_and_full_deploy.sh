@@ -55,11 +55,11 @@ Examples:
   bash deploy/transfer_and_full_deploy.sh
 
   bash deploy/transfer_and_full_deploy.sh \
-    --remote acm@10.0.0.8 \
+    --remote user@example-host \
     --judge-backend judge0 \
-    --qduoj-sql /home/acm/oj_problem.sql \
-    --qduoj-testcase /home/acm/test_case \
-    --upload-dir /home/acm/upload \
+    --qduoj-sql /home/user/downloads/oj_problem.sql \
+    --qduoj-testcase /home/user/downloads/test_case \
+    --upload-dir /home/user/downloads/upload \
     --rewrite-images \
     --replace-missing-images \
     --dedupe-problems

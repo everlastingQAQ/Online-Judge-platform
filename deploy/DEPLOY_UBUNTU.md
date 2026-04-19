@@ -92,7 +92,7 @@ bash deploy/transfer_and_full_deploy.sh
 
 ```bash
 bash deploy/transfer_and_full_deploy.sh \
-  --remote jianges@服务器IP \
+  --remote user@example-host \
   --judge-backend judge0 \
   --import-project-packages
 ```
@@ -101,20 +101,20 @@ bash deploy/transfer_and_full_deploy.sh \
 
 ```bash
 bash deploy/transfer_and_full_deploy.sh \
-  --remote jianges@服务器IP \
+  --remote user@example-host \
   --judge-backend judge0 \
   --import-project-packages \
-  --remote-project-package-dir /home/jianges/Online_judge_platform/problem_packages
+  --remote-project-package-dir /home/user/Online_judge_platform/problem_packages
 ```
 
 如果你还要迁移旧 QingdaoU 的 SQL、`test_case/`、`upload/`，再继续补这些参数：
 
 ```bash
 bash deploy/transfer_and_full_deploy.sh \
-  --remote jianges@服务器IP \
-  --qduoj-sql "/home/jianges/下载/oj_problem.sql" \
-  --qduoj-testcase "/home/jianges/下载/test_case" \
-  --upload-dir "/home/jianges/下载/upload" \
+  --remote user@example-host \
+  --qduoj-sql "/home/user/downloads/oj_problem.sql" \
+  --qduoj-testcase "/home/user/downloads/test_case" \
+  --upload-dir "/home/user/downloads/upload" \
   --rewrite-images \
   --replace-missing-images \
   --dedupe-problems
@@ -137,8 +137,8 @@ bash deploy/transfer_and_full_deploy.sh \
 如果你想改远程路径，可以补：
 
 ```bash
---remote-project-dir /home/jianges/Online_judge_platform
---remote-data-dir /home/jianges/oj_migration
+--remote-project-dir /home/user/Online_judge_platform
+--remote-data-dir /home/user/oj_migration
 ```
 
 ## 4. 常用参数
@@ -154,11 +154,11 @@ sudo bash deploy/install_and_deploy_ubuntu.sh \
 
 ### 指定上传资源宿主机目录
 
-如果你已经有旧图片目录，例如 `/home/acm/oj_backup/public/upload`：
+如果你已经有旧图片目录，例如 `/home/user/oj_backup/public/upload`：
 
 ```bash
 sudo bash deploy/install_and_deploy_ubuntu.sh \
-  --public-upload-dir /home/acm/oj_backup/public/upload
+  --public-upload-dir /home/user/oj_backup/public/upload
 ```
 
 ### 直接部署 Judge0
